@@ -15,7 +15,8 @@ let achtung = {
     gameEnded: true, // are noone alive?
     winner: false, // do we have a winner?
     sides: 0, // can all players go out of screen and come out the other side
-    clearSides: 0, // to clear timeone if leftover time from last round
+    clearSides: [], // timeouts to clear sides powerup leftover time from last round
+    pendingSpawns: [], // timeouts scheduled by b_more, cleared between rounds
     playing: [], // who's playing
     powerups: [
         "g_slow",
@@ -29,11 +30,13 @@ let achtung = {
         "r_thick",
         "r_robot",
         "r_reverse",
+        "r_bug",
         "b_clear",
         "b_more",
         "b_sides",
         "o_random",
     ],
+    powerupWeights: { r_bug: 1 }, // relative spawn frequency vs. other powerups (default weight 1)
     powerupsOnScreen: [], // what powerups are on screen now
 }
 
@@ -58,7 +61,8 @@ let canvasID,
     bluet = getComputedStyle(document.documentElement).getPropertyValue(`--blue-t`),
     tFrame = 0, // cur frame in draw
     powerupProb = 0.005, // in percent
-    bridgeProb = 0.005, // in percent
+    bridgeIntervalMin = 150, // minimum frames between gaps
+    bridgeIntervalMax = 250, // maximum frames between gaps (same ~200 frame average as before, tighter spread)
     bridgeSize = 10, // in frames
     turnSpeed = 0.06, // in radians per frame
     w,
@@ -102,7 +106,17 @@ function newSize() {
 
 function init() {
     achtung.powerupsOnScreen = [] // clear powerups on screen
-    clearTimeout(achtung.clearSides) // clear timeout if sides powerup leftover time from last round
+
+    // clear every leftover timeout from last round (not just the most recent one),
+    // otherwise an earlier b_sides/b_more pickup can still fire mid-way through this round
+    for (let i = 0; i < achtung.clearSides.length; i++) {
+        clearTimeout(achtung.clearSides[i])
+    }
+    achtung.clearSides = []
+    for (let i = 0; i < achtung.pendingSpawns.length; i++) {
+        clearTimeout(achtung.pendingSpawns[i])
+    }
+    achtung.pendingSpawns = []
     achtung.sides = 0 // reset sides
 
     for (const player in players) {
@@ -122,6 +136,7 @@ function init() {
         players[player].winner = false
         players[player].bridge = false
         players[player].bridgeFrame = 0
+        players[player].nextBridgeFrame = tFrame + bridgeIntervalMin + calcRandomInt(bridgeIntervalMax - bridgeIntervalMin)
         players[player].powerup = {} // contains powerup values
         players[player].powerup.size = 1
         players[player].powerup.robot = 0
@@ -131,6 +146,7 @@ function init() {
         players[player].powerup.side = 0
         players[player].powerup.powerupArray = []
         players[player].powerup.toClear = [] // to clear timeout at the end of rounds if leftover time
+        players[player].powerup.capGuard = null // tracks a leftover robot trail bulge until safely cleared
     }
 
     // clear everything
@@ -406,12 +422,14 @@ function draw() {
             }
         }
 
-        // insert bridge
+        // insert bridge - triggered by a randomized-but-bounded interval timer instead of a flat
+        // per-frame chance, so gaps land more evenly spaced along the trail instead of sometimes
+        // clumping together and sometimes leaving very long gap-free stretches
         if (!players[player].bridge) {
             // if not already bridge
-            if (Math.random() < bridgeProb) {
-                // if math.random() less than prob for bridge
+            if (tFrame >= players[player].nextBridgeFrame) {
                 players[player].bridge = true
+                players[player].nextBridgeFrame = tFrame + bridgeIntervalMin + calcRandomInt(bridgeIntervalMax - bridgeIntervalMin)
             }
             players[player].bridgeFrame = tFrame // what frame did bridge start
         }
@@ -420,23 +438,8 @@ function draw() {
             players[player].bridge = false
         }
 
-        // draw player trail; don't draw if bridge or invisible
-        if (!players[player].bridge && players[player].powerup.invisible == 0) {
-            ctxTH.strokeStyle = players[player].color
-            ctxTH.lineWidth = playerSize * players[player].powerup.size
-            ctxTH.beginPath()
-            if (players[player].powerup.robot != 0) {
-                ctxTH.lineCap = "round"
-                ctxTH.moveTo(prevPosX, prevPosY)
-            } else {
-                ctxTH.lineCap = "butt"
-                ctxTH.moveTo(prevprevPosX, prevprevPosY)
-            }
-            ctxTH.lineTo(players[player].x, players[player].y)
-            ctxTH.stroke()
-        }
-
-        // check collision
+        // check collision - sample pixel data BEFORE drawing this frame's own trail segment below,
+        // so a player is never able to collide with the very segment it is about to draw
         const pxFront = Math.round(players[player].x + mathCos(players[player].dir) * hitboxSize * players[player].powerup.size)
         const pyFront = Math.round(players[player].y + mathSin(players[player].dir) * hitboxSize * players[player].powerup.size)
         const pxFront2 = Math.round(players[player].x + mathCos(players[player].dir))
@@ -446,6 +449,16 @@ function draw() {
         const pxRight = Math.round(players[player].x + mathCos(players[player].dir + r2d(55)) * hitboxSize * players[player].powerup.size)
         const pyRight = Math.round(players[player].y + mathSin(players[player].dir + r2d(55)) * hitboxSize * players[player].powerup.size)
 
+        // robot's trail below is drawn with a round line cap, which paints a bulge of radius
+        // (playerSize / 2) * size past the player's own position (normal trails use a flat "butt"
+        // cap with no bulge). hitboxSize alone barely clears that bulge - checking so close to it,
+        // combined with anti-aliasing, is what let the robot powerup detect its own trail as a wall
+        // and kill the player at a random point. Look past the full bulge instead, and do it in a
+        // way that scales with size so this stays correct however wide or thin the player currently is.
+        const robotFrontDist = (hitboxSize + playerSize / 2) * players[player].powerup.size
+        const pxFrontRobot = Math.round(players[player].x + mathCos(players[player].dir) * robotFrontDist)
+        const pyFrontRobot = Math.round(players[player].y + mathSin(players[player].dir) * robotFrontDist)
+
         const imgDataFrontTH = ctxTH.getImageData(pxFront, pyFront, 1, 1).data
         const imgDataFrontPH = ctxPH.getImageData(pxFront, pyFront, 1, 1).data
         const imgDataFront2TH = ctxTH.getImageData(pxFront2, pyFront2, 1, 1).data
@@ -454,6 +467,7 @@ function draw() {
         const imgDataLeftPH = ctxPH.getImageData(pxLeft, pyLeft, 1, 1).data
         const imgDataRightTH = ctxTH.getImageData(pxRight, pyRight, 1, 1).data
         const imgDataRightPH = ctxPH.getImageData(pxRight, pyRight, 1, 1).data
+        const imgDataFrontRobotTH = ctxTH.getImageData(pxFrontRobot, pyFrontRobot, 1, 1).data
 
         // uncomment to visualize hitbox
         // ctxDO.fillStyle = "#ffffff"
@@ -483,19 +497,60 @@ function draw() {
             }
         }
 
+        // draw player trail; don't draw if bridge or invisible
+        if (!players[player].bridge && players[player].powerup.invisible == 0) {
+            ctxTH.strokeStyle = players[player].color
+            ctxTH.lineWidth = playerSize * players[player].powerup.size
+            ctxTH.beginPath()
+            if (players[player].powerup.robot != 0) {
+                ctxTH.lineCap = "round"
+                ctxTH.moveTo(prevPosX, prevPosY)
+                // remember where/how big this round cap's bulge is, so the frame(s) right after
+                // robot mode ends can keep clearing it too, however long that takes at the
+                // player's current speed - see the capGuard check below
+                players[player].powerup.capGuard = {
+                    x: players[player].x,
+                    y: players[player].y,
+                    r: (playerSize / 2) * players[player].powerup.size,
+                }
+            } else {
+                ctxTH.lineCap = "butt"
+                ctxTH.moveTo(prevprevPosX, prevprevPosY)
+            }
+            ctxTH.lineTo(players[player].x, players[player].y)
+            ctxTH.stroke()
+        }
+
+        // robot's round-capped trail leaves a bulge behind that lingers on the canvas after robot
+        // mode ends. The plain front/front2/left/right checks below assume a flat "butt" cap right
+        // behind the player (true for normal trails) and would falsely trigger on that leftover
+        // bulge on the first frame(s) back to normal - so keep using the safe robot-style check
+        // until the player has actually moved clear of it, regardless of how slow that is.
+        let useSafeFrontCheck = players[player].powerup.robot != 0
+        if (!useSafeFrontCheck && players[player].powerup.capGuard) {
+            const guard = players[player].powerup.capGuard
+            const distFromGuard = Math.hypot(players[player].x - guard.x, players[player].y - guard.y)
+            if (distFromGuard <= guard.r + hitboxSize * players[player].powerup.size) {
+                useSafeFrontCheck = true
+            } else {
+                players[player].powerup.capGuard = null // clear - no check point can reach the old bulge anymore
+            }
+        }
+
         if (!players[player].bridge) {
             // don't check collision if making bridge
             if (players[player].powerup.invisible == 0) {
                 // don't check if invisible
-                if (players[player].powerup.robot == 0) {
+                if (!useSafeFrontCheck) {
                     // check alpha value of pixels front, front2, left, right
                     if (imgDataFrontTH[3] == 255 || imgDataFront2TH[3] == 255 || imgDataLeftTH[3] == 255 || imgDataRightTH[3] == 255) {
                         givePoints(players[player])
                         continue
                     }
                 } else {
-                    if (imgDataFrontTH[3] == 255) {
-                        // if robot only check alpha value of front
+                    if (imgDataFrontRobotTH[3] == 255) {
+                        // if robot (or still clearing a leftover robot bulge), check alpha value of
+                        // front point offset past the round line cap's own bulge
                         givePoints(players[player])
                         continue
                     }
@@ -626,41 +681,43 @@ const drawGameUI = () => {
 function doPowerups(puPlayer, index) {
     let gTimeout = 8000
     let rTimeout = 5000
+    let gRobotTimeout = gTimeout * 1.2 // robot lasts 20% longer than other green powerups
+    let rRobotTimeout = 7000
     let powName = players[puPlayer].powerup.powerupArray[index]
 
     // powerup starts
     if (powName == "o_random") {
-        powName = achtung.powerups[Math.floor(Math.random() * achtung.powerups.length)]
+        powName = pickWeightedPowerup()
     }
     if (powName == "g_slow") {
         players[puPlayer].powerup.speed *= 0.5
-        players[puPlayer].powerup.toClear[index] = setTimeout(() => (players[puPlayer].powerup.speed *= 2), gTimeout)
+        players[puPlayer].powerup.toClear.push(setTimeout(() => (players[puPlayer].powerup.speed *= 2), gTimeout))
     }
     if (powName == "g_fast") {
         players[puPlayer].powerup.speed *= 2
-        players[puPlayer].powerup.toClear[index] = setTimeout(() => (players[puPlayer].powerup.speed *= 0.5), gTimeout)
+        players[puPlayer].powerup.toClear.push(setTimeout(() => (players[puPlayer].powerup.speed *= 0.5), gTimeout))
     }
     if (powName == "g_thin") {
         players[puPlayer].powerup.size *= 0.5
-        players[puPlayer].powerup.toClear[index] = setTimeout(() => (players[puPlayer].powerup.size *= 2), gTimeout)
+        players[puPlayer].powerup.toClear.push(setTimeout(() => (players[puPlayer].powerup.size *= 2), gTimeout))
     }
     if (powName == "g_robot") {
         players[puPlayer].powerup.robot++
-        players[puPlayer].powerup.toClear[index] = setTimeout(() => players[puPlayer].powerup.robot--, gTimeout)
+        players[puPlayer].powerup.toClear.push(setTimeout(() => players[puPlayer].powerup.robot--, gRobotTimeout))
     }
     if (powName == "g_side") {
         players[puPlayer].powerup.side++
-        players[puPlayer].powerup.toClear[index] = setTimeout(() => players[puPlayer].powerup.side--, gTimeout)
+        players[puPlayer].powerup.toClear.push(setTimeout(() => players[puPlayer].powerup.side--, gTimeout))
     }
     if (powName == "g_invisible") {
         players[puPlayer].powerup.invisible++
-        players[puPlayer].powerup.toClear[index] = setTimeout(() => players[puPlayer].powerup.invisible--, gTimeout)
+        players[puPlayer].powerup.toClear.push(setTimeout(() => players[puPlayer].powerup.invisible--, gTimeout))
     }
     if (powName == "r_slow") {
         for (const otherPlayers in players) {
             if (otherPlayers != puPlayer) {
                 players[otherPlayers].powerup.speed *= 0.5
-                players[otherPlayers].powerup.toClear[index] = setTimeout(() => (players[otherPlayers].powerup.speed *= 2), rTimeout)
+                players[otherPlayers].powerup.toClear.push(setTimeout(() => (players[otherPlayers].powerup.speed *= 2), rTimeout))
             }
         }
     }
@@ -668,7 +725,7 @@ function doPowerups(puPlayer, index) {
         for (const otherPlayers in players) {
             if (otherPlayers != puPlayer) {
                 players[otherPlayers].powerup.speed *= 2
-                players[otherPlayers].powerup.toClear[index] = setTimeout(() => (players[otherPlayers].powerup.speed *= 0.5), rTimeout)
+                players[otherPlayers].powerup.toClear.push(setTimeout(() => (players[otherPlayers].powerup.speed *= 0.5), rTimeout))
             }
         }
     }
@@ -676,7 +733,7 @@ function doPowerups(puPlayer, index) {
         for (const otherPlayers in players) {
             if (otherPlayers != puPlayer) {
                 players[otherPlayers].powerup.size *= 2
-                players[otherPlayers].powerup.toClear[index] = setTimeout(() => (players[otherPlayers].powerup.size *= 0.5), rTimeout)
+                players[otherPlayers].powerup.toClear.push(setTimeout(() => (players[otherPlayers].powerup.size *= 0.5), rTimeout))
             }
         }
     }
@@ -684,7 +741,7 @@ function doPowerups(puPlayer, index) {
         for (const otherPlayers in players) {
             if (otherPlayers != puPlayer) {
                 players[otherPlayers].powerup.robot++
-                players[otherPlayers].powerup.toClear[index] = setTimeout(() => players[otherPlayers].powerup.robot--, rTimeout)
+                players[otherPlayers].powerup.toClear.push(setTimeout(() => players[otherPlayers].powerup.robot--, rRobotTimeout))
             }
         }
     }
@@ -692,7 +749,23 @@ function doPowerups(puPlayer, index) {
         for (const otherPlayers in players) {
             if (otherPlayers != puPlayer) {
                 players[otherPlayers].powerup.reverse++
-                players[otherPlayers].powerup.toClear[index] = setTimeout(() => players[otherPlayers].powerup.reverse--, rTimeout)
+                players[otherPlayers].powerup.toClear.push(setTimeout(() => players[otherPlayers].powerup.reverse--, rTimeout))
+            }
+        }
+    }
+    if (powName == "r_bug") {
+        // each other player independently has a 70% chance to be marked for a kill that lands
+        // at a random point 2-8s later, not instantly
+        for (const otherPlayers in players) {
+            if (otherPlayers != puPlayer && players[otherPlayers].ready && players[otherPlayers].alive) {
+                if (Math.random() < 0.7) {
+                    const bugDelay = 2000 + Math.random() * 6000
+                    players[otherPlayers].powerup.toClear.push(
+                        setTimeout(() => {
+                            if (players[otherPlayers].alive) givePoints(players[otherPlayers])
+                        }, bugDelay)
+                    )
+                }
             }
         }
     }
@@ -700,31 +773,105 @@ function doPowerups(puPlayer, index) {
         ctxTH.clearRect(0, 0, h, h)
     }
     if (powName == "b_more") {
-        setTimeout(powerupSpawner, 100)
-        setTimeout(powerupSpawner, 200)
-        setTimeout(powerupSpawner, 300)
+        achtung.pendingSpawns.push(setTimeout(powerupSpawner, 100))
+        achtung.pendingSpawns.push(setTimeout(powerupSpawner, 200))
+        achtung.pendingSpawns.push(setTimeout(powerupSpawner, 300))
     }
     if (powName == "b_sides") {
         achtung.sides++
-        achtung.clearSides = setTimeout(() => achtung.sides--, gTimeout)
+        achtung.clearSides.push(setTimeout(() => achtung.sides--, gTimeout))
     }
+}
+
+// picks a powerup type at random, weighted by achtung.powerupWeights (default weight 1 - e.g.
+// a weight of 0.6 shows up 60% as often as a weight-1 powerup on any given spawn)
+function pickWeightedPowerup() {
+    const weights = achtung.powerups.map((p) => achtung.powerupWeights[p] ?? 1)
+    const totalWeight = weights.reduce((sum, weight) => sum + weight, 0)
+    let roll = Math.random() * totalWeight
+    for (let i = 0; i < achtung.powerups.length; i++) {
+        roll -= weights[i]
+        if (roll < 0) return achtung.powerups[i]
+    }
+    return achtung.powerups[achtung.powerups.length - 1]
+}
+
+// finds a spawn spot surrounded by relatively dense trails/walls, so the powerup passed in
+// is hard to reach instead of sitting in open space. Samples random candidates, scores each by
+// how much real trail is nearby plus a modest, capped nudge for being right against the border,
+// then picks one at random WEIGHTED by that score - not simply the single densest candidate.
+// On a mostly-empty board almost every candidate scores 0 except the handful right against the
+// border (which get the small nudge), so always taking the strict best-of would mean it's
+// nearly always wall-adjacent. Weighted-random keeps a strong pull toward genuine trail clusters
+// when they exist, while still giving plenty of chances to land in the open middle of the field.
+function findDenseSpawnSpot() {
+    const candidateCount = 25
+    const ringSamples = 12
+    const sampleRadius = iconSize * 3
+    const borderNudgeRadius = sampleRadius * 0.5
+    const borderNudgeMax = ringSamples * 0.35
+    // keep the whole icon clear of the yellow border - it can still spawn near a wall (that's
+    // still "hard to reach"), it just can't render half-off the edge of the arena
+    const spawnMargin = borderWidth + iconSize
+    const spawnRange = h - spawnMargin * 2
+
+    const candidates = []
+
+    for (let c = 0; c < candidateCount; c++) {
+        const x = Math.floor(spawnMargin + Math.random() * spawnRange)
+        const y = Math.floor(spawnMargin + Math.random() * spawnRange)
+
+        if (ctxTH.getImageData(x, y, 1, 1).data[3] == 255) continue // sitting on a wall - skip, must stay reachable
+
+        let score = 0
+        for (let s = 0; s < ringSamples; s++) {
+            const ang = (s / ringSamples) * r2d(360)
+            const px = Math.round(x + Math.cos(ang) * sampleRadius)
+            const py = Math.round(y + Math.sin(ang) * sampleRadius)
+            if (px < 0 || py < 0 || px >= w || py >= h) continue
+            if (ctxTH.getImageData(px, py, 1, 1).data[3] == 255) score++
+        }
+
+        const distToBorder = Math.min(x, y, h - x, h - y)
+        if (distToBorder < borderNudgeRadius) score += borderNudgeMax * (1 - distToBorder / borderNudgeRadius)
+
+        candidates.push({ x, y, score })
+    }
+
+    if (candidates.length == 0) {
+        return [spawnMargin + Math.random() * spawnRange, spawnMargin + Math.random() * spawnRange]
+    }
+
+    // weighted-random pick: +1 so even a 0-scoring (open, no trail/wall nearby) candidate always
+    // has some chance, instead of only ever the candidates that scored above zero
+    const weights = candidates.map((cand) => cand.score + 1)
+    const totalWeight = weights.reduce((sum, weight) => sum + weight, 0)
+    let roll = Math.random() * totalWeight
+    for (let i = 0; i < candidates.length; i++) {
+        roll -= weights[i]
+        if (roll < 0) return [candidates[i].x, candidates[i].y]
+    }
+    return [candidates[candidates.length - 1].x, candidates[candidates.length - 1].y]
 }
 
 // updates the achtung object with data of a new powerup
 function powerupSpawner() {
     if (achtung.powerupsOnScreen.length > 30) return
-    let newPow = Math.floor(Math.random() * achtung.powerups.length),
-        spawnX = Math.floor(Math.random() * h),
-        spawnY = Math.floor(Math.random() * h),
-        powup = achtung.powerups[newPow]
-    // powup = "r_reverse" //  apklsdjalskdjalksdjlaksjdlakfjlæanæoæiuanweifupnaweifunaewæfnakdnfkalsjdfnklajsdfnkaljdnfklajnsdfklajnsdfkajdsnfkajdsnflakjdnf
+    let powup = pickWeightedPowerup(),
+        spawnX,
+        spawnY
+
+    if (powup == "r_bug") {
+        ;[spawnX, spawnY] = findDenseSpawnSpot()
+    } else {
+        spawnX = Math.floor(Math.random() * h)
+        spawnY = Math.floor(Math.random() * h)
+    }
 
     achtung.powerupsOnScreen[achtung.powerupsOnScreen.length] = {}
     achtung.powerupsOnScreen[achtung.powerupsOnScreen.length - 1].pow = powup
     achtung.powerupsOnScreen[achtung.powerupsOnScreen.length - 1].xPos = spawnX
     achtung.powerupsOnScreen[achtung.powerupsOnScreen.length - 1].yPos = spawnY
-
-    // powerupIndex++
 
     powerupDraw()
 }

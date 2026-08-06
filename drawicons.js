@@ -1,4 +1,22 @@
+const bugImage = new Image()
+bugImage.src = "bug.jpeg"
+
 const drawPowerupIcons = (icon) => {
+    if (icon == "bug") {
+        // raster icon (not a hand-drawn Path2D like the others) - clip to a circle so the
+        // image's square white background doesn't show past the powerup's round frame
+        ctxPV.save()
+        ctxPV.beginPath()
+        ctxPV.arc(0, 0, iconSize * 0.82, 0, r2d(360), false)
+        ctxPV.clip()
+        const imgSize = iconSize * 1.75
+        if (bugImage.complete && bugImage.naturalWidth > 0) {
+            ctxPV.drawImage(bugImage, -imgSize / 2, -imgSize / 2, imgSize, imgSize)
+        }
+        ctxPV.restore()
+        return
+    }
+
     let pathClear = new Path2D("M843.7,843.7H236.4V236.3c147.4,0,372.9,0,607.3,0V843.7z M269.6,810.4h540.8V269.6H269.6L269.6,810.4 L269.6,810.4z")
     let pathFast = new Path2D("M392.3,169.4c143.2,19.4,281.7,37.7,405,52.6L581.6,435.8l278.2,9l-460.5,569.4l126.2-410.2l-252.4-12.3 L392.3,169.4z")
     let pathInvisible1 = new Path2D(
