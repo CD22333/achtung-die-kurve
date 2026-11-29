@@ -36,7 +36,7 @@ let achtung = {
         "b_shuffle",
         "o_random",
     ],
-    powerupWeights: { r_bug: 1, b_shuffle: 1, g_chonky: 50}, // relative spawn frequency vs. other powerups (default weight 1)
+    powerupWeights: { r_bug: 1, b_shuffle: 1, g_chonky: 1}, // relative spawn frequency vs. other powerups (default weight 1)
     powerupsOnScreen: [], // what powerups are on screen now
 }
 

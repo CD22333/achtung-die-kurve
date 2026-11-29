@@ -221,8 +221,8 @@ function botTactics(player, motion, horizon, scanRadius, hasTrail) {
 }
 
 const botPickupValues = {
-    r_bug: 18, r_reverse: 14, r_fast: 12, r_thick: 12, r_robot: 10, r_slow: 9,
-    g_chonky: 18, g_antidote: 14, g_invisible: 10, g_thin: 8, g_slow: 7, g_side: 7,
+    r_bug: 1000, r_reverse: 14, r_fast: 12, r_thick: 12, r_robot: 10, r_slow: 9,
+    g_chonky: 30, g_antidote: 14, g_invisible: 10, g_thin: 8, g_slow: 7, g_side: 7,
     g_robot: 6, g_fast: 5, o_random: 5, b_clear: 4, b_more: 3, b_sides: 3, b_shuffle: 6,
 }
 
