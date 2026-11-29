@@ -2,7 +2,7 @@ const bugImage = new Image()
 bugImage.src = "bug.jpeg"
 
 const drawPowerupIcons = (icon) => {
-    if (icon == "bug") {
+    if (icon == "bug" || icon == "antidote") {
         // raster icon (not a hand-drawn Path2D like the others) - clip to a circle so the
         // image's square white background doesn't show past the powerup's round frame
         ctxPV.save()
@@ -14,6 +14,7 @@ const drawPowerupIcons = (icon) => {
             ctxPV.drawImage(bugImage, -imgSize / 2, -imgSize / 2, imgSize, imgSize)
         }
         ctxPV.restore()
+        if (icon == "antidote") drawAntidoteSlash()
         return
     }
 
@@ -122,4 +123,18 @@ const drawPowerupIcons = (icon) => {
             }
         }
     }
+}
+
+function drawAntidoteSlash() {
+    const offset = iconSize * 0.48
+    ctxPV.beginPath()
+    ctxPV.moveTo(-offset, offset)
+    ctxPV.lineTo(offset, -offset)
+    ctxPV.lineCap = "round"
+    ctxPV.strokeStyle = "#171717"
+    ctxPV.lineWidth = iconSize * 0.28
+    ctxPV.stroke()
+    ctxPV.strokeStyle = "#ffffff"
+    ctxPV.lineWidth = iconSize * 0.14
+    ctxPV.stroke()
 }

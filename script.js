@@ -9,7 +9,7 @@ let players = {
 }
 
 let achtung = {
-    gamemode: 1, //  0 = arcade, 1 = classic
+    gamemode: 1, // 0 = classic, 1 = arcade
     startScreen: true, // are we on the start screen?
     gameRunning: false, // are we playing?
     gameEnded: true, // are noone alive?
@@ -144,6 +144,7 @@ function init() {
         players[player].powerup.speed = 1
         players[player].powerup.invisible = 0
         players[player].powerup.side = 0
+        players[player].powerup.antidote = false
         players[player].powerup.powerupArray = []
         players[player].powerup.toClear = [] // to clear timeout at the end of rounds if leftover time
         players[player].powerup.capGuard = null // tracks a leftover robot trail bulge until safely cleared
@@ -309,8 +310,7 @@ function draw() {
     else ctxDO.strokeStyle = yellow // if sides, border flickers
     ctxDO.strokeRect(borderWidth / 2, borderWidth / 2, h - borderWidth, h - borderWidth)
 
-    // spawn new powerup if arcade mode and math.random() < powerup probability
-    if (achtung.gamemode == 1) if (Math.random() < powerupProb) powerupSpawner()
+    if (achtung.gamemode === 1 && Math.random() < powerupProb) powerupSpawner()
 
     // loop through players and draw them
     for (const player in players) {
@@ -354,6 +354,14 @@ function draw() {
         }
 
         if (!players[player].alive) continue // continue if player not alive (drawing dot is above, so player dot will still be drawn even if dead)
+
+        if (players[player].powerup.antidote) {
+            ctxDO.strokeStyle = green
+            ctxDO.lineWidth = playerSize * 0.15
+            ctxDO.beginPath()
+            ctxDO.arc(nextPosX, nextPosY, playerSize * players[player].powerup.size * 0.9, 0, r2d(360))
+            ctxDO.stroke()
+        }
 
         // update player turning
         if (players[player].powerup.robot == 0) {
@@ -477,12 +485,9 @@ function draw() {
         // ctxDO.fillRect(pxRight, pyRight, 1, 1)
 
         // check collision for every powerup on screen
+        const pickupHits = [imgDataFrontPH, imgDataLeftPH, imgDataRightPH].map(powerupHitboxIndex)
         for (let i = 0; i < achtung.powerupsOnScreen.length; i++) {
-            if (
-                (imgDataFrontPH[2] == i * 3 + 1 && imgDataFrontPH[1] == i * 3 + 2 && imgDataFrontPH[0] == i * 3 + 3) ||
-                (imgDataLeftPH[2] == i * 3 + 1 && imgDataLeftPH[1] == i * 3 + 2 && imgDataLeftPH[0] == i * 3 + 3) ||
-                (imgDataRightPH[2] == i * 3 + 1 && imgDataRightPH[1] == i * 3 + 2 && imgDataRightPH[0] == i * 3 + 3)
-            ) {
+            if (pickupHits.includes(i)) {
                 let powName = achtung.powerupsOnScreen[i].pow
                 players[player].powerup.powerupArray.push(powName)
 
@@ -494,6 +499,7 @@ function draw() {
 
                 // draw powerup
                 powerupDraw()
+                break // the sampled hitbox colors no longer match the updated powerup list
             }
         }
 
@@ -713,6 +719,9 @@ function doPowerups(puPlayer, index) {
         players[puPlayer].powerup.invisible++
         players[puPlayer].powerup.toClear.push(setTimeout(() => players[puPlayer].powerup.invisible--, gTimeout))
     }
+    if (powName == "g_antidote") {
+        players[puPlayer].powerup.antidote = true
+    }
     if (powName == "r_slow") {
         for (const otherPlayers in players) {
             if (otherPlayers != puPlayer) {
@@ -754,20 +763,8 @@ function doPowerups(puPlayer, index) {
         }
     }
     if (powName == "r_bug") {
-        // each other player independently has a 70% chance to be marked for a kill that lands
-        // at a random point 2-8s later, not instantly
-        for (const otherPlayers in players) {
-            if (otherPlayers != puPlayer && players[otherPlayers].ready && players[otherPlayers].alive) {
-                if (Math.random() < 0.7) {
-                    const bugDelay = 2000 + Math.random() * 6000
-                    players[otherPlayers].powerup.toClear.push(
-                        setTimeout(() => {
-                            if (players[otherPlayers].alive) givePoints(players[otherPlayers])
-                        }, bugDelay)
-                    )
-                }
-            }
-        }
+        attackWithLadybug(puPlayer)
+        for (let i = 0; i < 3; i++) placePowerup("g_antidote")
     }
     if (powName == "b_clear") {
         ctxTH.clearRect(0, 0, h, h)
@@ -780,6 +777,23 @@ function doPowerups(puPlayer, index) {
     if (powName == "b_sides") {
         achtung.sides++
         achtung.clearSides.push(setTimeout(() => achtung.sides--, gTimeout))
+    }
+}
+
+function attackWithLadybug(attacker) {
+    for (const [name, target] of Object.entries(players)) {
+        if (name === attacker || !target.ready || !target.alive) continue
+        if (Math.random() >= 0.7) continue
+
+        const delay = 2000 + Math.random() * 6000
+        target.powerup.toClear.push(setTimeout(() => {
+            if (!target.alive) return
+            if (target.powerup.antidote) {
+                target.powerup.antidote = false
+                return
+            }
+            givePoints(target)
+        }, delay))
     }
 }
 
@@ -814,6 +828,7 @@ function findDenseSpawnSpot() {
     // still "hard to reach"), it just can't render half-off the edge of the arena
     const spawnMargin = borderWidth + iconSize
     const spawnRange = h - spawnMargin * 2
+    if (spawnRange <= 0) return [h / 2, h / 2]
 
     const candidates = []
 
@@ -821,7 +836,7 @@ function findDenseSpawnSpot() {
         const x = Math.floor(spawnMargin + Math.random() * spawnRange)
         const y = Math.floor(spawnMargin + Math.random() * spawnRange)
 
-        if (ctxTH.getImageData(x, y, 1, 1).data[3] == 255) continue // sitting on a wall - skip, must stay reachable
+        if (!isOpenPickupSpot(x, y)) continue
 
         let score = 0
         for (let s = 0; s < ringSamples; s++) {
@@ -839,6 +854,12 @@ function findDenseSpawnSpot() {
     }
 
     if (candidates.length == 0) {
+        const edge = h - spawnMargin
+        for (let y = spawnMargin; y <= edge; y += iconSize) {
+            for (let x = spawnMargin; x <= edge; x += iconSize) {
+                if (isOpenPickupSpot(x, y)) return [x, y]
+            }
+        }
         return [spawnMargin + Math.random() * spawnRange, spawnMargin + Math.random() * spawnRange]
     }
 
@@ -854,26 +875,32 @@ function findDenseSpawnSpot() {
     return [candidates[candidates.length - 1].x, candidates[candidates.length - 1].y]
 }
 
-// updates the achtung object with data of a new powerup
+function isOpenPickupSpot(x, y) {
+    return !achtung.powerupsOnScreen.some((p) => Math.hypot(x - p.xPos, y - p.yPos) < 2 * iconSize)
+        && ctxTH.getImageData(x, y, 1, 1).data[3] !== 255
+}
+
 function powerupSpawner() {
     if (achtung.powerupsOnScreen.length > 30) return
-    let powup = pickWeightedPowerup(),
-        spawnX,
-        spawnY
-
-    if (powup == "r_bug") {
-        ;[spawnX, spawnY] = findDenseSpawnSpot()
-    } else {
-        spawnX = Math.floor(Math.random() * h)
-        spawnY = Math.floor(Math.random() * h)
-    }
-
-    achtung.powerupsOnScreen[achtung.powerupsOnScreen.length] = {}
-    achtung.powerupsOnScreen[achtung.powerupsOnScreen.length - 1].pow = powup
-    achtung.powerupsOnScreen[achtung.powerupsOnScreen.length - 1].xPos = spawnX
-    achtung.powerupsOnScreen[achtung.powerupsOnScreen.length - 1].yPos = spawnY
-
+    placePowerup(pickWeightedPowerup())
     powerupDraw()
+}
+
+function placePowerup(pow) {
+    const [xPos, yPos] = pow === "r_bug" || pow === "g_antidote"
+        ? findDenseSpawnSpot()
+        : [calcRandomInt(h), calcRandomInt(h)]
+    achtung.powerupsOnScreen.push({ pow, xPos, yPos })
+}
+
+// Encode the index across two channels so every pickup still has a unique color on a crowded board.
+function powerupHitboxColor(index) {
+    return [4 * (index % 64) + 2, 4 * Math.floor(index / 64) + 2, 255]
+}
+
+function powerupHitboxIndex([red, green, blue, alpha]) {
+    if (alpha !== 255 || blue !== 255 || red % 4 !== 2 || green % 4 !== 2) return -1
+    return 16 * (green - 2) + (red - 2) / 4
 }
 
 // draws powerups to canvas
@@ -889,7 +916,7 @@ function powerupDraw() {
             spawnY = achtung.powerupsOnScreen[i].yPos
 
         // draw hitbox
-        ctxPH.fillStyle = `rgba(${i * 3 + 3}, ${i * 3 + 2}, ${i * 3 + 1}, 1)`
+        ctxPH.fillStyle = `rgb(${powerupHitboxColor(i).join(", ")})`
         ctxPH.beginPath()
         ctxPH.arc(spawnX, spawnY, iconSize, 0, r2d(360), false)
         ctxPH.fill()
