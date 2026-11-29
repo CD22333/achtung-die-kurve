@@ -29,52 +29,58 @@ const notTheseKeys = [
     "F12",
 ]
 
-function playerClick(name) {
-    players[name].active = !players[name].active //switch active or not
-
+function playerClick(name, bot = false) {
+    const player = players[name]
+    const activate = !player.active || Boolean(player.bot) !== bot
     const w = document.querySelector(`.player_wrapper.${name}`)
-    for (const player in players) {
-        if (name == player) {
-            if (players[name].active) {
-                w.classList.add("focus")
-                curPlayerWrapper = w
-                getLeftButton(name, w)
-            } else {
-                resetPlayer(w)
-            }
-        } else if (players[player].active && !players[player].ready) {
-            resetPlayer(document.querySelector(`.player_wrapper.${player}`))
-        }
+
+    if (curPlayerWrapper && curPlayerWrapper !== w) resetPlayer(curPlayerWrapper)
+    resetPlayer(w)
+    if (!activate) return
+
+    player.active = true
+    w.classList.add("focus")
+    if (bot) {
+        player.bot = true
+        player.ready = true
+        w.querySelector(".bot_button").setAttribute("aria-pressed", "true")
+    } else {
+        curPlayerWrapper = w
+        getLeftButton(name, w)
     }
 }
 
 function resetPlayer(w) {
+    if (curPlayerWrapper === w) curPlayerWrapper = undefined
     w.classList.remove("focus")
     w.querySelector(".key_wrapper_left .key_button").classList.add("hidden")
     w.querySelector(".key_wrapper_left .key_text").textContent = ""
     w.querySelector(".key_wrapper_right .key_button").classList.add("hidden")
     w.querySelector(".key_wrapper_right .key_text").textContent = ""
-    players[w.dataset.playerName].ready = false
-    players[w.dataset.playerName].active = false
-    players[w.dataset.playerName].keyL = false
-    players[w.dataset.playerName].keyR = false
+    w.querySelector(".bot_button").setAttribute("aria-pressed", "false")
+    const player = players[w.dataset.playerName]
+    player.ready = false
+    player.active = false
+    player.bot = false
+    player.keyL = false
+    player.keyR = false
 }
 
 document.addEventListener("keydown", (e) => {
-    const anyActiveKeys = Object.values(players).filter((p) => p.keyR === true || p.keyL === true).length
-    for (const player in players) {
-        if (players[player].keyR === true) {
-            setRightButton(player, curPlayerWrapper, e.code, e.key)
+    if (!achtung.startScreen || e.repeat) return
+
+    if (curPlayerWrapper) {
+        const name = curPlayerWrapper.dataset.playerName
+        if (players[name].keyL === true) {
+            setLeftButton(name, curPlayerWrapper, e.code, e.key)
+        } else {
+            setRightButton(name, curPlayerWrapper, e.code, e.key)
         }
-        if (players[player].keyL === true) {
-            setLeftButton(player, curPlayerWrapper, e.code, e.key)
-        }
+        return
     }
-    if (achtung.startScreen && !anyActiveKeys) {
-        for (let index = 1; index <= 6; index++) {
-            if (e.key == index.toString()) playerClick(Object.keys(players)[index - 1])
-        }
-    }
+
+    const name = Object.keys(players)[Number(e.key) - 1]
+    if (name) playerClick(name)
 })
 
 function getLeftButton(name, w) {
@@ -88,8 +94,8 @@ function setLeftButton(name, w, key, keyName) {
         if (key == notTheseKeys[i]) return
     }
 
-    document.querySelector(`.player_wrapper.${name} .key_wrapper_left .key_button`).classList.add("hidden")
-    document.querySelector(`.player_wrapper.${name} .key_wrapper_left .key_text`).textContent = keyName.replace("Arrow", "").toUpperCase()
+    w.querySelector(".key_wrapper_left .key_button").classList.add("hidden")
+    w.querySelector(".key_wrapper_left .key_text").textContent = keyName.replace("Arrow", "").toUpperCase()
     players[name].keyL = key
 
     getRightButton(name, w)
@@ -106,12 +112,11 @@ function setRightButton(name, w, key, keyName) {
         if (key == notTheseKeys[i] || key == players[name].keyL) return
     }
 
-    document.querySelector(`.player_wrapper.${name} .key_wrapper_right .key_button`).classList.add("hidden")
-    document.querySelector(`.player_wrapper.${name} .key_wrapper_right .key_text`).textContent = keyName.replace("Arrow", "").toUpperCase()
+    w.querySelector(".key_wrapper_right .key_button").classList.add("hidden")
+    w.querySelector(".key_wrapper_right .key_text").textContent = keyName.replace("Arrow", "").toUpperCase()
     players[name].keyR = key
     players[name].ready = true
-
-    achtung.playing.push(name)
+    curPlayerWrapper = undefined
 }
 
 document.querySelector("#gamemode_wrapper p:nth-child(1)").addEventListener("click", (u) => {

@@ -121,7 +121,7 @@ canvas {
 .player_wrapper_start {
     width: 100%;
     display: grid;
-    grid-template-columns: 10% 30% 30% 30%;
+    grid-template-columns: 10% 24% 27% 27% 12%;
     margin: 0;
     background-color: #000;
     border: none;
@@ -151,6 +151,27 @@ canvas {
     line-height: 1.7;
 }
 
+.bot_button {
+    align-self: center;
+    justify-self: end;
+    background-color: #000;
+    color: #fff;
+    border: 1px solid currentColor;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+.bot_button:hover {
+    background-color: #333;
+}
+
+.bot_button[aria-pressed="true"] {
+    background-color: #fff;
+    color: #000;
+}
+
 .key_wrapper {
     display: grid;
 }
@@ -164,7 +185,7 @@ canvas {
     color: #fff;
     font-size: 20px;
     padding: 10px 0 12px 0;
-    margin: 0 30px;
+    margin: 0 8px;
     border: 2px solid #fff;
     border-radius: 6px;
 }

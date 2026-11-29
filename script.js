@@ -17,7 +17,6 @@ let achtung = {
     sides: 0, // can all players go out of screen and come out the other side
     clearSides: [], // timeouts to clear sides powerup leftover time from last round
     pendingSpawns: [], // timeouts scheduled by b_more, cleared between rounds
-    playing: [], // who's playing
     powerups: [
         "g_slow",
         "g_fast",
@@ -49,7 +48,7 @@ let canvasID,
     powerupHitboxCanvas = document.querySelector("#powerup_hitbox_canvas"), // canvas for powerup hitboxes
     ctxUI = UIcanvas.getContext("2d"),
     ctxDO = dotsCanvas.getContext("2d"),
-    ctxTH = trailsHitboxCanvas.getContext("2d"),
+    ctxTH = trailsHitboxCanvas.getContext("2d", { willReadFrequently: true }),
     ctxPV = powerupVisualCanvas.getContext("2d"),
     ctxPH = powerupHitboxCanvas.getContext("2d"),
     yellow = getComputedStyle(document.documentElement).getPropertyValue(`--yellow`), // colors
@@ -119,6 +118,7 @@ function init() {
     achtung.pendingSpawns = []
     achtung.sides = 0 // reset sides
 
+    let botSlot = 0
     for (const player in players) {
         // clear timeout if powerup leftover time from last round
         for (let i = 0; i < players[player].powerup.toClear.length; i++) {
@@ -131,6 +131,10 @@ function init() {
         players[player].dir = 0
         players[player].turnL = false
         players[player].turnR = false
+        // Spread the bots' planning work across frames when several are playing.
+        players[player].botSteering = players[player].bot
+            ? { nextDecision: tFrame + 1 + botSlot++ % botDecisionInterval, turn: 0, robot: false }
+            : null
         players[player].color = getComputedStyle(document.documentElement).getPropertyValue(`--${player}`) // colors from css :root object
         players[player].alive = true
         players[player].winner = false
@@ -206,7 +210,7 @@ document.addEventListener("keyup", (e) => {
     }
 })
 document.addEventListener("keypress", (e) => {
-    if (e.code == "Space") {
+    if (e.code == "Space" && !e.target?.closest?.("button")) {
         pressSpace()
     }
 })
@@ -364,6 +368,7 @@ function draw() {
         }
 
         // update player turning
+        if (players[player].bot) steerBot(players[player])
         if (players[player].powerup.robot == 0) {
             // if normal
             if (players[player].turnL) {
@@ -610,7 +615,7 @@ function checkGameState() {
                         ctxUI.font = `${w100th * 6}px 'Sarabun'`
                         ctxUI.fillText("Konec hry", h / 2, h / 2 - h100th * 5) // the legendary "konec hry"
                         ctxUI.font = `${w100th * 4}px 'Sarabun'`
-                        ctxUI.fillText(`${capitalize(player)} wins!`, h / 2, h / 2 + h100th * 5)
+                        ctxUI.fillText(`${playerDisplayName(player)} wins!`, h / 2, h / 2 + h100th * 5)
                     }
                 }
             } else {
@@ -669,7 +674,7 @@ const drawGameUI = () => {
         let p = achtung.scoreArray[i][0]
         ctxUI.fillStyle = players[p].color
         ctxUI.textAlign = "start"
-        ctxUI.fillText(capitalize(p), +h + w100th * 2, playerYOffset)
+        ctxUI.fillText(playerDisplayName(p), +h + w100th * 2, playerYOffset)
         ctxUI.textAlign = "end"
         ctxUI.fillText(players[p].score, +w - w100th * 2, playerYOffset)
         playerYOffset += w100th * 5
@@ -1020,6 +1025,10 @@ function calcRandomStartPos() {
 
 // capitalize string
 const capitalize = (s) => (typeof s === "string" ? s.charAt(0).toUpperCase() + s.slice(1) : "")
+
+function playerDisplayName(name) {
+    return capitalize(name) + (players[name].bot ? " (Bot)" : "")
+}
 
 // returns n rounded to .00
 const round100 = (n) => Math.round(n * 100) / 100

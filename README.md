@@ -4,6 +4,12 @@ Revived HTML5 and Javascript version of the Flash game "Achtung, die Kurve!" (be
 
 [https://achtung.life](https://achtung.life)
 
+Select a player and assign left and right keys to steer that curve, or click
+**Bot** next to a player to let the computer steer it. Mix humans and bots or
+watch a match with only bots. Choose at least two players, then press Space to
+set up the round and again to begin. Bots anticipate turns, try to cut off
+opponents with their trails, and seek out strong pickups in Arcade mode.
+
 Ladybugs can appear in the usual Arcade powerup rotation. Each collected
 ladybug immediately spawns three antidotes. Look for
 the green pickups with a slash over the ladybug. Like the ladybug, the antidotes are

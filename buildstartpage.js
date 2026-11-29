@@ -31,7 +31,7 @@ function buildStartPage() {
         const pWrap = document.createElement("section")
         pWrap.classList.add("player_wrapper", player)
         pWrap.dataset.playerName = player
-        pWrap.setAttribute("onclick", `playerClick('${player}')`)
+        pWrap.addEventListener("click", () => playerClick(player))
 
         const pNum = document.createElement("p")
         playerCounter++
@@ -55,6 +55,19 @@ function buildStartPage() {
             pKeyWrap.append(pKey)
             pWrap.append(pKeyWrap)
         })
+
+        const botButton = document.createElement("button")
+        botButton.type = "button"
+        botButton.classList.add("bot_button")
+        botButton.textContent = "Bot"
+        botButton.setAttribute("aria-label", `Bot for ${pName.textContent}`)
+        botButton.setAttribute("aria-pressed", "false")
+        botButton.addEventListener("click", (e) => {
+            e.stopPropagation()
+            playerClick(player, true)
+            if (e.detail > 0) botButton.blur()
+        })
+        pWrap.append(botButton)
         playerGrid.append(pWrap)
     }
 
