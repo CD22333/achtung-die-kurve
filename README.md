@@ -14,6 +14,12 @@ The blue Shuffle pickup moves surviving players to each other's positions and
 freezes play for two seconds. Find your name and color on the board. Your
 marker's arrow shows which way you'll go when the countdown ends.
 
+The **CHONKY** icon shows a squashed golden hamster. One pickup makes
+you 4× as wide and slows you to a quarter of your speed. Each extra CHONKY your
+aura absorbs makes you wider and slower and expands the clearing radius.
+Each stack lasts five seconds. The aura erases trails, other pickups, and
+opponents inside it.
+
 Ladybugs can appear in the usual Arcade powerup rotation. Each collected
 ladybug immediately spawns three antidotes. Look for
 the green pickups with a slash over the ladybug. Like the ladybug, the antidotes are

@@ -23,6 +23,7 @@ let achtung = {
         "g_robot",
         "g_side",
         "g_invisible",
+        "g_chonky",
         "r_slow",
         "r_fast",
         "r_thick",
@@ -35,12 +36,14 @@ let achtung = {
         "b_shuffle",
         "o_random",
     ],
-    powerupWeights: { r_bug: 1, b_shuffle: 1}, // relative spawn frequency vs. other powerups (default weight 1)
+    powerupWeights: { r_bug: 1, b_shuffle: 1, g_chonky: 50}, // relative spawn frequency vs. other powerups (default weight 1)
     powerupsOnScreen: [], // what powerups are on screen now
 }
 
 const powerupTimers = new Set()
 const shuffleDuration = 2000
+const chonkyDuration = 5000
+const chonkyScalePerStack = 3
 const shuffleOrder = ["greenlee", "fred", "pinkney", "bluebell", "willem", "greydon"]
 
 // variables
@@ -128,6 +131,7 @@ function init() {
             : null
         players[player].color = getComputedStyle(document.documentElement).getPropertyValue(`--${player}`) // colors from css :root object
         players[player].alive = true
+        players[player].erased = false
         players[player].winner = false
         players[player].bridge = false
         players[player].bridgeFrame = 0
@@ -140,6 +144,7 @@ function init() {
         players[player].powerup.invisible = 0
         players[player].powerup.side = 0
         players[player].powerup.antidote = false
+        players[player].powerup.chonky = 0
         players[player].powerup.powerupArray = []
         players[player].powerup.capGuard = null // tracks a leftover robot trail bulge until safely cleared
     }
@@ -319,11 +324,13 @@ function draw() {
     ctxDO.strokeRect(borderWidth / 2, borderWidth / 2, h - borderWidth, h - borderWidth)
 
     if (achtung.gamemode === 1 && Math.random() < powerupProb) powerupSpawner()
+    const chonkyPlayers = Object.values(players).filter((player) => player.ready && player.alive && player.powerup.chonky)
 
     // loop through players and draw them
     for (const player in players) {
         if (!players[player].ready) continue // continue loop if player not playing
 
+        const curve = players[player]
         // player pos
         let prevprevPosX = players[player].x - mathCos(players[player].dir) * moveSpeed * players[player].powerup.speed,
             prevprevPosY = players[player].y - mathSin(players[player].dir) * moveSpeed * players[player].powerup.speed,
@@ -332,44 +339,7 @@ function draw() {
             nextPosX = players[player].x + mathCos(players[player].dir) * moveSpeed * players[player].powerup.speed,
             nextPosY = players[player].y + mathSin(players[player].dir) * moveSpeed * players[player].powerup.speed
 
-        // draw player dot
-        if (players[player].powerup.reverse == 0) {
-            if (players[player].powerup.side == 0) {
-                ctxDO.fillStyle = yellow
-            } else ctxDO.fillStyle = `rgba(255, 255, 0, ${Math.abs((tFrame % 40) - 20) / 20})` // flicker dot if side powerup
-        } else {
-            if (players[player].powerup.side == 0) {
-                ctxDO.fillStyle = blue
-            } else ctxDO.fillStyle = `rgba(0, 0, 255, ${Math.abs((tFrame % 40) - 20) / 20})` // flicker dot if side powerup
-        }
-        if (players[player].powerup.robot == 0) {
-            // draw dot if normal
-            ctxDO.beginPath()
-            ctxDO.arc(nextPosX, nextPosY, (playerSize / 2) * players[player].powerup.size, 0, r2d(360), true)
-            ctxDO.fill()
-        } else {
-            // draw square if robot
-            ctxDO.save()
-            ctxDO.translate(nextPosX, nextPosY)
-            ctxDO.rotate(players[player].dir - r2d(270))
-            ctxDO.fillRect(
-                (-playerSize / 2) * players[player].powerup.size,
-                (-playerSize / 2) * players[player].powerup.size,
-                playerSize * players[player].powerup.size,
-                playerSize * players[player].powerup.size
-            )
-            ctxDO.restore()
-        }
-
-        if (!players[player].alive) continue // continue if player not alive (drawing dot is above, so player dot will still be drawn even if dead)
-
-        if (players[player].powerup.antidote) {
-            ctxDO.strokeStyle = green
-            ctxDO.lineWidth = playerSize * 0.15
-            ctxDO.beginPath()
-            ctxDO.arc(nextPosX, nextPosY, playerSize * players[player].powerup.size * 0.9, 0, r2d(360))
-            ctxDO.stroke()
-        }
+        if (!players[player].alive) continue
 
         // update player turning
         if (players[player].bot) steerBot(players[player])
@@ -439,6 +409,11 @@ function draw() {
             }
         }
 
+        if (chonkyPlayers.some((owner) => owner !== curve && owner.alive && inChonkyAura(owner, curve))) {
+            erasePlayer(curve)
+            continue
+        }
+
         // insert bridge - triggered by a randomized-but-bounded interval timer instead of a flat
         // per-frame chance, so gaps land more evenly spaced along the trail instead of sometimes
         // clumping together and sometimes leaving very long gap-free stretches
@@ -453,6 +428,11 @@ function draw() {
         if (players[player].bridgeFrame < tFrame - (bridgeSize / players[player].powerup.speed) * players[player].powerup.size) {
             // stop bridge when bridgeSize frame has passed
             players[player].bridge = false
+        }
+
+        if (curve.powerup.chonky) {
+            applyChonkyAura(curve)
+            continue
         }
 
         // check collision - sample pixel data BEFORE drawing this frame's own trail segment below,
@@ -514,6 +494,12 @@ function draw() {
                 }
                 break // the sampled hitbox colors no longer match the updated powerup list
             }
+        }
+
+        if (curve.powerup.chonky) {
+            chonkyPlayers.push(curve)
+            applyChonkyAura(curve)
+            continue
         }
 
         // draw player trail; don't draw if bridge or invisible
@@ -578,8 +564,124 @@ function draw() {
         }
     }
 
-    // drawGameUI()
+    // Render after movement so opponents erased this frame never leave a head on screen.
+    for (const player of Object.values(players)) {
+        if (player.ready && !player.erased) drawPlayerHead(player)
+    }
     checkGameState()
+}
+
+function drawPlayerHead(player) {
+    const { x, y, dir, powerup } = player
+    const radius = playerSize * powerup.size / 2
+    if (player.alive && powerup.chonky) {
+        ctxDO.beginPath()
+        ctxDO.arc(x, y, chonkyRadius(player), 0, Math.PI * 2)
+        ctxDO.fillStyle = "rgba(255, 187, 50, 0.18)"
+        ctxDO.fill()
+        ctxDO.strokeStyle = "#ffbb32"
+        ctxDO.lineWidth = playerSize * 0.2
+        ctxDO.stroke()
+    }
+
+    const pulse = Math.abs((tFrame % 40) - 20) / 20
+    if (powerup.reverse === 0) {
+        ctxDO.fillStyle = powerup.side === 0 ? yellow : `rgba(255, 255, 0, ${pulse})`
+    } else {
+        ctxDO.fillStyle = powerup.side === 0 ? blue : `rgba(0, 0, 255, ${pulse})`
+    }
+    if (powerup.robot === 0) {
+        ctxDO.beginPath()
+        ctxDO.arc(x, y, radius, 0, Math.PI * 2)
+        ctxDO.fill()
+    } else {
+        ctxDO.save()
+        ctxDO.translate(x, y)
+        ctxDO.rotate(dir - r2d(270))
+        ctxDO.fillRect(-radius, -radius, radius * 2, radius * 2)
+        ctxDO.restore()
+    }
+    if (player.alive && powerup.antidote) {
+        ctxDO.beginPath()
+        ctxDO.arc(x, y, radius * 1.8, 0, Math.PI * 2)
+        ctxDO.strokeStyle = green
+        ctxDO.lineWidth = playerSize * 0.15
+        ctxDO.stroke()
+    }
+    if (player.alive && powerup.chonky > 1) {
+        ctxDO.save()
+        ctxDO.font = `bold ${playerSize * 1.8}px 'Sarabun', sans-serif`
+        ctxDO.textAlign = "center"
+        ctxDO.textBaseline = "middle"
+        ctxDO.lineWidth = playerSize * 0.45
+        ctxDO.strokeStyle = "#241209"
+        ctxDO.fillStyle = "#fff4d2"
+        const label = `×${powerup.chonky}`
+        ctxDO.strokeText(label, x, y)
+        ctxDO.fillText(label, x, y)
+        ctxDO.restore()
+    }
+}
+
+function chonkyMultiplier(stacks) {
+    return 1 + stacks * chonkyScalePerStack
+}
+
+function addChonkyStack(powerup) {
+    applyChonkyStacks(powerup, powerup.chonky + 1)
+    schedulePowerup(() => applyChonkyStacks(powerup, powerup.chonky - 1), chonkyDuration)
+}
+
+function applyChonkyStacks(powerup, stacks) {
+    const ratio = chonkyMultiplier(stacks) / chonkyMultiplier(powerup.chonky)
+    powerup.chonky = stacks
+    powerup.size *= ratio
+    powerup.speed /= ratio
+}
+
+function chonkyRadius(player) {
+    return playerSize * 0.8 * Math.max(chonkyMultiplier(player.powerup.chonky), player.powerup.size)
+}
+
+function inChonkyAura(owner, point) {
+    return Math.hypot(point.x - owner.x, point.y - owner.y) <= chonkyRadius(owner)
+}
+
+function erasePlayer(player) {
+    player.erased = true
+    if (player.alive) givePoints(player)
+}
+
+function applyChonkyAura(owner) {
+    const pickups = achtung.powerupsOnScreen
+    const initialCount = pickups.length
+    const inside = ({ xPos, yPos }) => inChonkyAura(owner, { x: xPos, y: yPos })
+
+    // A larger aura can reach another CHONKY pickup on the same frame.
+    let index = pickups.findIndex((pickup) => pickup.pow === "g_chonky" && inside(pickup))
+    while (index !== -1) {
+        pickups.splice(index, 1)
+        owner.powerup.powerupArray.push("g_chonky")
+        addChonkyStack(owner.powerup)
+        index = pickups.findIndex((pickup) => pickup.pow === "g_chonky" && inside(pickup))
+    }
+    const remaining = pickups.filter((pickup) => !inside(pickup))
+    if (remaining.length !== initialCount) {
+        achtung.powerupsOnScreen = remaining
+        powerupDraw()
+    }
+
+    ctxTH.save()
+    ctxTH.globalCompositeOperation = "destination-out"
+    ctxTH.fillStyle = "#000000"
+    ctxTH.beginPath()
+    ctxTH.arc(owner.x, owner.y, chonkyRadius(owner), 0, Math.PI * 2)
+    ctxTH.fill()
+    ctxTH.restore()
+
+    for (const player of Object.values(players)) {
+        if (player !== owner && player.ready && !player.erased && inChonkyAura(owner, player)) erasePlayer(player)
+    }
 }
 
 // check game stats
@@ -870,6 +972,9 @@ function doPowerups(puPlayer, index) {
     }
     if (powName == "g_antidote") {
         players[puPlayer].powerup.antidote = true
+    }
+    if (powName == "g_chonky") {
+        addChonkyStack(players[puPlayer].powerup)
     }
     if (powName == "r_slow") {
         for (const otherPlayers in players) {

@@ -65,13 +65,14 @@ function botMotion(player, robot = player.powerup.robot !== 0) {
         trailRadius: playerSize * size / 2,
         capClearance: (hitboxSize + playerSize / 2) * size,
         wraps: achtung.sides !== 0 || side !== 0,
-        invisible: invisible !== 0,
+        ignoresTrails: invisible !== 0 || player.powerup.chonky,
+        auraRadius: player.powerup.chonky ? chonkyRadius(player) : 0,
         gapEnd: player.bridge ? player.bridgeFrame + (bridgeSize / speed) * size : -1,
     }
 }
 
 function traceBotPath(start, motion, limit, hasTrail, turn, turnFrames, counterturn = 0, offset = 0) {
-    const { step, turnAngle, wraps, invisible, gapEnd } = motion
+    const { step, turnAngle, wraps, ignoresTrails, gapEnd } = motion
     const wall = borderWidth + hitboxSize
     const path = []
     let { x, y, dir } = start
@@ -91,7 +92,7 @@ function traceBotPath(start, motion, limit, hasTrail, turn, turnFrames, countert
             break
         }
 
-        const solid = !invisible && tFrame + offset + frame > gapEnd
+        const solid = !ignoresTrails && tFrame + offset + frame > gapEnd
         if (solid && botHitsTrail(x, y, dir, motion, hasTrail)) break
         path.push({ x, y, dir, solid })
     }
@@ -120,7 +121,12 @@ function botTactics(player, motion, horizon, scanRadius, hasTrail) {
     let cellSize = playerSize
     for (const opponent of opponents) {
         const rival = botMotion(opponent)
-        const reach = Math.max(motion.hitRadius + rival.trailRadius, rival.hitRadius + motion.trailRadius) + Math.min(motion.step, rival.step)
+        const reach = Math.max(
+            motion.hitRadius + rival.trailRadius,
+            rival.hitRadius + motion.trailRadius,
+            motion.auraRadius,
+            rival.auraRadius
+        ) + Math.min(motion.step, rival.step)
         const distance = Math.hypot(player.x - opponent.x, player.y - opponent.y)
         const canCross = motion.wraps || rival.wraps || distance <= (motion.step + rival.step) * horizon + reach
         if (!canCross && distance >= targetDistance) continue
@@ -140,23 +146,24 @@ function botTactics(player, motion, horizon, scanRadius, hasTrail) {
         // Favor the current steering input while allowing for either evasive turn.
         for (const turn of [0, -1, 1]) {
             const path = turn === heading ? primary : traceBotPath(opponent, rival, horizon, hasTrail, turn, duration)
-            enemyPaths.push({ path, reachSquared: reach ** 2, weight: turn === heading ? 0.7 : 0.15 })
+            enemyPaths.push({ path, reachSquared: reach ** 2, auraSquared: rival.auraRadius ** 2, weight: turn === heading ? 0.7 : 0.15 })
         }
     }
 
     // Group projected rival positions so each path only checks nearby crossings.
     const cells = new Map()
     const stride = Math.ceil(h / cellSize) + 3
-    for (const [index, { path, reachSquared, weight }] of enemyPaths.entries()) {
+    for (const [index, { path, reachSquared, auraSquared, weight }] of enemyPaths.entries()) {
         for (const [frame, point] of path.entries()) {
             const key = Math.floor(point.x / cellSize) + Math.floor(point.y / cellSize) * stride
             if (!cells.has(key)) cells.set(key, [])
-            cells.get(key).push({ point, frame, index, reachSquared, weight })
+            cells.get(key).push({ point, frame, index, reachSquared, auraSquared, weight })
         }
     }
 
-    const pickups = achtung.gamemode === 1 ? botPickupTargets(player, scanRadius) : []
-    const pickupReach = iconSize + motion.hitRadius
+    const pickupReach = motion.auraRadius || iconSize + motion.hitRadius
+    const pickups = achtung.gamemode === 1 ? botPickupTargets(player, scanRadius + pickupReach) : []
+    const ownAuraSquared = motion.auraRadius ** 2
     const initialDistance = target ? Math.hypot(target.x - player.x, target.y - player.y) : 0
     return (path) => {
         let danger = 0
@@ -175,7 +182,7 @@ function botTactics(player, motion, horizon, scanRadius, hasTrail) {
                 const chance = distance <= pickupReach ? 1 : Math.max(0, (3 * pickupReach - distance) / (8 * pickupReach))
                 pickup = Math.max(pickup, worth * urgency * chance)
             }
-            if (!solid || cells.size === 0) continue
+            if (cells.size === 0) continue
             const col = Math.floor(x / cellSize)
             const row = Math.floor(y / cellSize)
             for (let dy = -1; dy <= 1; dy++) {
@@ -183,10 +190,19 @@ function botTactics(player, motion, horizon, scanRadius, hasTrail) {
                     const nearby = cells.get(col + dx + (row + dy) * stride)
                     if (!nearby) continue
                     for (const enemy of nearby) {
-                        if (!enemy.point.solid) continue
-                        if ((x - enemy.point.x) ** 2 + (y - enemy.point.y) ** 2 > enemy.reachSquared) continue
-                        // A cutoff only works if the bot lays its trail before the rival arrives.
+                        const distanceSquared = (x - enemy.point.x) ** 2 + (y - enemy.point.y) ** 2
+                        if (distanceSquared > enemy.reachSquared) continue
                         const lead = enemy.frame - frame
+                        if (Math.abs(lead) <= 2) {
+                            if (enemy.auraSquared && distanceSquared <= enemy.auraSquared) {
+                                danger = Math.max(danger, 100 * enemy.weight * urgency)
+                            }
+                            if (ownAuraSquared && distanceSquared <= ownAuraSquared) {
+                                cuts[enemy.index] = Math.max(cuts[enemy.index], 40 * enemy.weight * urgency)
+                            }
+                        }
+                        if (!solid || !enemy.point.solid) continue
+                        // A cutoff only works if the bot lays its trail before the rival arrives.
                         if (Math.abs(lead) <= 5) {
                             danger = Math.max(danger, 55 * enemy.weight * urgency)
                         } else if (lead < -5) {
@@ -206,18 +222,19 @@ function botTactics(player, motion, horizon, scanRadius, hasTrail) {
 
 const botPickupValues = {
     r_bug: 18, r_reverse: 14, r_fast: 12, r_thick: 12, r_robot: 10, r_slow: 9,
-    g_antidote: 14, g_invisible: 10, g_thin: 8, g_slow: 7, g_side: 7,
+    g_chonky: 18, g_antidote: 14, g_invisible: 10, g_thin: 8, g_slow: 7, g_side: 7,
     g_robot: 6, g_fast: 5, o_random: 5, b_clear: 4, b_more: 3, b_sides: 3, b_shuffle: 6,
 }
 
-function botPickupTargets(player, scanRadius) {
+function botPickupTargets(player, maxDistance) {
     return achtung.powerupsOnScreen
+        .filter(({ pow }) => !player.powerup.chonky || pow === "g_chonky")
         .filter(({ pow }) => pow !== "g_antidote" || !player.powerup.antidote)
         .map(({ pow, xPos, yPos }) => ({
             xPos, yPos, worth: botPickupValues[pow] ?? 0,
             distance: Math.hypot(xPos - player.x, yPos - player.y),
         }))
-        .filter(({ distance }) => distance <= scanRadius + iconSize)
+        .filter(({ distance }) => distance <= maxDistance)
         .sort((a, b) => b.worth / (b.distance + iconSize) - a.worth / (a.distance + iconSize))
         .slice(0, 4)
 }

@@ -6,6 +6,10 @@ const drawPowerupIcons = (icon) => {
         drawShuffleIcon()
         return
     }
+    if (icon === "chonky") {
+        drawChonkyIcon()
+        return
+    }
     if (icon == "bug" || icon == "antidote") {
         // raster icon (not a hand-drawn Path2D like the others) - clip to a circle so the
         // image's square white background doesn't show past the powerup's round frame
@@ -127,6 +131,47 @@ const drawPowerupIcons = (icon) => {
             }
         }
     }
+}
+
+function drawChonkyIcon() {
+    ctxPV.save()
+    ctxPV.scale(iconSize, iconSize)
+
+    ctxPV.fillStyle = "#ed8b22"
+    for (const x of [-0.48, 0.48]) {
+        ctxPV.beginPath()
+        ctxPV.arc(x, -0.47, 0.19, 0, Math.PI * 2)
+        ctxPV.fill()
+    }
+
+    ctxPV.fillStyle = "#ffbb32"
+    ctxPV.beginPath()
+    ctxPV.moveTo(0, -0.51)
+    ctxPV.bezierCurveTo(0.48, -0.51, 0.87, -0.22, 0.88, 0.18)
+    ctxPV.bezierCurveTo(0.89, 0.50, 0.56, 0.62, 0, 0.62)
+    ctxPV.bezierCurveTo(-0.56, 0.62, -0.89, 0.50, -0.88, 0.18)
+    ctxPV.bezierCurveTo(-0.87, -0.22, -0.48, -0.51, 0, -0.51)
+    ctxPV.fill()
+
+    for (const side of [-1, 1]) {
+        ctxPV.fillStyle = "#f28d3e"
+        ctxPV.beginPath()
+        ctxPV.ellipse(side * 0.48, 0.19, 0.23, 0.15, 0, 0, Math.PI * 2)
+        ctxPV.fill()
+        ctxPV.fillStyle = "#271306"
+        ctxPV.beginPath()
+        ctxPV.arc(side * 0.22, -0.12, 0.08, 0, Math.PI * 2)
+        ctxPV.fill()
+    }
+
+    ctxPV.strokeStyle = "#271306"
+    ctxPV.lineWidth = 0.075
+    ctxPV.lineCap = "round"
+    ctxPV.beginPath()
+    ctxPV.moveTo(-0.12, 0.11)
+    ctxPV.quadraticCurveTo(0, 0.27, 0.12, 0.11)
+    ctxPV.stroke()
+    ctxPV.restore()
 }
 
 function drawShuffleIcon() {

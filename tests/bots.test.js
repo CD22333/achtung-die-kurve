@@ -27,6 +27,7 @@ function loadBot(isTrail, state = {}, { rivals = [], pickups = [], arcade = fals
         borderWidth: 2,
         hitboxSize: 2,
         playerSize: 3.6,
+        chonkyRadius: ({ powerup }) => 3.6 * 0.8 * Math.max(1 + 3 * powerup.chonky, powerup.size),
         iconSize: 6,
         moveSpeed: 2,
         turnSpeed: 0.06,
@@ -56,6 +57,14 @@ test("a bot steers around a trail in its projected path", () => {
     step(1)
     assert.equal(player.turnL, true)
     assert.equal(player.turnR, false)
+})
+
+test("a CHONKY bot can drive straight through a trail", () => {
+    const { player, step } = loadBot((x) => x === 178, {
+        powerup: { chonky: 1, size: 4, speed: 0.25 },
+    })
+    step(1)
+    assert.equal(player.botSteering.turn, 0)
 })
 
 test("a bot considers trails across a wrapping edge", () => {
