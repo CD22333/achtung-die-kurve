@@ -21,6 +21,7 @@ function loadGame() {
             addEventListener() {},
         },
         window: { devicePixelRatio: 1, addEventListener() {}, requestAnimationFrame() {} },
+        performance: { now: () => 0 },
         getComputedStyle: () => ({ getPropertyValue: () => "" }),
         drawPowerupIcons() {},
         setTimeout: (callback) => {
@@ -84,7 +85,6 @@ test("a ladybug miss leaves the antidote intact until the next round", () => {
 test("an antidote also blocks a ladybug attack already on its way", () => {
     const { run, collect, landAttacks } = loadGame()
     collect("fred", "r_bug")
-    assert.equal(run("players.greenlee.powerup.toClear.length"), 1)
     collect("greenlee", "g_antidote")
     landAttacks()
     assert.ok(run("players.greenlee.alive"))
@@ -155,7 +155,11 @@ test("ladybugs use the normal Arcade spawn roll with no timed spawn", () => {
     `)
     assert.equal(run("achtung.powerupsOnScreen.length"), 0)
     run(`
-        const ladybugRoll = (achtung.powerups.indexOf("r_bug") + 0.5) / achtung.powerups.length
+        const weights = achtung.powerups.map((powerup) => achtung.powerupWeights[powerup] ?? 1)
+        const index = achtung.powerups.indexOf("r_bug")
+        const beforeLadybug = weights.slice(0, index).reduce((total, weight) => total + weight, 0)
+        const totalWeight = weights.reduce((total, weight) => total + weight, 0)
+        const ladybugRoll = (beforeLadybug + weights[index] / 2) / totalWeight
         const rolls = [0, ladybugRoll]
         Math.random = () => rolls.shift() ?? 0.5
         draw()

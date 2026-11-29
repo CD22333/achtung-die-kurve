@@ -10,6 +10,10 @@ watch a match with only bots. Choose at least two players, then press Space to
 set up the round and again to begin. Bots anticipate turns, try to cut off
 opponents with their trails, and seek out strong pickups in Arcade mode.
 
+The blue Shuffle pickup moves surviving players to each other's positions and
+freezes play for two seconds. Find your name and color on the board. Your
+marker's arrow shows which way you'll go when the countdown ends.
+
 Ladybugs can appear in the usual Arcade powerup rotation. Each collected
 ladybug immediately spawns three antidotes. Look for
 the green pickups with a slash over the ladybug. Like the ladybug, the antidotes are

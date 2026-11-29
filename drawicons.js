@@ -2,6 +2,10 @@ const bugImage = new Image()
 bugImage.src = "bug.jpeg"
 
 const drawPowerupIcons = (icon) => {
+    if (icon === "shuffle") {
+        drawShuffleIcon()
+        return
+    }
     if (icon == "bug" || icon == "antidote") {
         // raster icon (not a hand-drawn Path2D like the others) - clip to a circle so the
         // image's square white background doesn't show past the powerup's round frame
@@ -123,6 +127,31 @@ const drawPowerupIcons = (icon) => {
             }
         }
     }
+}
+
+function drawShuffleIcon() {
+    ctxPV.save()
+    ctxPV.scale(iconSize, iconSize)
+    ctxPV.lineWidth = 0.13
+    ctxPV.lineCap = "round"
+    ctxPV.lineJoin = "round"
+    ctxPV.strokeStyle = yellow
+    ctxPV.beginPath()
+    ctxPV.moveTo(-0.62, -0.33)
+    ctxPV.lineTo(-0.3, -0.33)
+    ctxPV.lineTo(0.29, 0.33)
+    ctxPV.lineTo(0.62, 0.33)
+    ctxPV.moveTo(-0.62, 0.33)
+    ctxPV.lineTo(-0.3, 0.33)
+    ctxPV.lineTo(0.29, -0.33)
+    ctxPV.lineTo(0.62, -0.33)
+    for (const y of [-0.33, 0.33]) {
+        ctxPV.moveTo(0.43, y - 0.18)
+        ctxPV.lineTo(0.62, y)
+        ctxPV.lineTo(0.43, y + 0.18)
+    }
+    ctxPV.stroke()
+    ctxPV.restore()
 }
 
 function drawAntidoteSlash() {

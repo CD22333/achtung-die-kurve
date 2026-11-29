@@ -1,11 +1,11 @@
 // players
 let players = {
-    fred: { powerup: { toClear: [] }, score: 0, ready: false },
-    greenlee: { powerup: { toClear: [] }, score: 0, ready: false },
-    pinkney: { powerup: { toClear: [] }, score: 0, ready: false },
-    bluebell: { powerup: { toClear: [] }, score: 0, ready: false },
-    willem: { powerup: { toClear: [] }, score: 0, ready: false },
-    greydon: { powerup: { toClear: [] }, score: 0, ready: false },
+    fred: { score: 0, ready: false },
+    greenlee: { score: 0, ready: false },
+    pinkney: { score: 0, ready: false },
+    bluebell: { score: 0, ready: false },
+    willem: { score: 0, ready: false },
+    greydon: { score: 0, ready: false },
 }
 
 let achtung = {
@@ -15,8 +15,7 @@ let achtung = {
     gameEnded: true, // are noone alive?
     winner: false, // do we have a winner?
     sides: 0, // can all players go out of screen and come out the other side
-    clearSides: [], // timeouts to clear sides powerup leftover time from last round
-    pendingSpawns: [], // timeouts scheduled by b_more, cleared between rounds
+    shuffleUntil: null,
     powerups: [
         "g_slow",
         "g_fast",
@@ -33,11 +32,16 @@ let achtung = {
         "b_clear",
         "b_more",
         "b_sides",
+        "b_shuffle",
         "o_random",
     ],
-    powerupWeights: { r_bug: 1 }, // relative spawn frequency vs. other powerups (default weight 1)
+    powerupWeights: { r_bug: 1, b_shuffle: 1}, // relative spawn frequency vs. other powerups (default weight 1)
     powerupsOnScreen: [], // what powerups are on screen now
 }
+
+const powerupTimers = new Set()
+const shuffleDuration = 2000
+const shuffleOrder = ["greenlee", "fred", "pinkney", "bluebell", "willem", "greydon"]
 
 // variables
 let canvasID,
@@ -105,26 +109,13 @@ function newSize() {
 
 function init() {
     achtung.powerupsOnScreen = [] // clear powerups on screen
-
-    // clear every leftover timeout from last round (not just the most recent one),
-    // otherwise an earlier b_sides/b_more pickup can still fire mid-way through this round
-    for (let i = 0; i < achtung.clearSides.length; i++) {
-        clearTimeout(achtung.clearSides[i])
-    }
-    achtung.clearSides = []
-    for (let i = 0; i < achtung.pendingSpawns.length; i++) {
-        clearTimeout(achtung.pendingSpawns[i])
-    }
-    achtung.pendingSpawns = []
+    achtung.shuffleUntil = null
+    for (const timer of powerupTimers) clearTimeout(timer.id)
+    powerupTimers.clear()
     achtung.sides = 0 // reset sides
 
     let botSlot = 0
     for (const player in players) {
-        // clear timeout if powerup leftover time from last round
-        for (let i = 0; i < players[player].powerup.toClear.length; i++) {
-            clearTimeout(players[player].powerup.toClear[i])
-        }
-
         // reset players object to default values before starting a new round
         players[player].x = 0
         players[player].y = 0
@@ -150,7 +141,6 @@ function init() {
         players[player].powerup.side = 0
         players[player].powerup.antidote = false
         players[player].powerup.powerupArray = []
-        players[player].powerup.toClear = [] // to clear timeout at the end of rounds if leftover time
         players[player].powerup.capGuard = null // tracks a leftover robot trail bulge until safely cleared
     }
 
@@ -216,6 +206,8 @@ document.addEventListener("keypress", (e) => {
 })
 
 function pressSpace() {
+    if (achtung.shuffleUntil !== null) return
+
     let playingC = 0
     for (const player in players) {
         if (players[player].ready) playingC++
@@ -298,6 +290,18 @@ function drawStart() {
 // main loop
 function draw() {
     canvasID = window.requestAnimationFrame(draw) // to pause: cancelAnimationFrame(CanvasID)
+    if (achtung.shuffleUntil !== null) {
+        const now = performance.now()
+        const remaining = achtung.shuffleUntil - now
+        if (remaining > 0) {
+            drawShuffleCountdown(remaining)
+            return
+        }
+        achtung.shuffleUntil = null
+        for (const timer of powerupTimers) armPowerupTimer(timer, now)
+        ctxUI.clearRect(0, 0, w, h)
+        drawGameUI()
+    }
     tFrame++ // increment tFrame
 
     // clear
@@ -504,6 +508,10 @@ function draw() {
 
                 // draw powerup
                 powerupDraw()
+                if (achtung.shuffleUntil !== null) {
+                    drawShuffleCountdown(shuffleDuration)
+                    return
+                }
                 break // the sampled hitbox colors no longer match the updated powerup list
             }
         }
@@ -688,6 +696,142 @@ const drawGameUI = () => {
     ctxUI.fillText("ESCAPE to quit", UIcenter, +h - w100th * 3)
 }
 
+function schedulePowerup(callback, delay) {
+    const timer = { callback, remaining: delay }
+    powerupTimers.add(timer)
+    if (achtung.shuffleUntil === null) armPowerupTimer(timer, performance.now())
+}
+
+function armPowerupTimer(timer, now) {
+    timer.dueAt = now + timer.remaining
+    timer.id = setTimeout(() => {
+        powerupTimers.delete(timer)
+        timer.callback()
+    }, timer.remaining)
+}
+
+function startPositionShuffle() {
+    if (achtung.shuffleUntil !== null) return
+
+    const now = performance.now()
+    achtung.shuffleUntil = now + shuffleDuration
+    for (const timer of powerupTimers) {
+        clearTimeout(timer.id)
+        timer.remaining = Math.max(0, timer.dueAt - now)
+    }
+
+    const survivors = shuffleOrder.map((name) => players[name]).filter((player) => player.ready && player.alive)
+    const positions = survivors.map(({ x, y, dir, powerup }) => ({ x, y, dir, capGuard: powerup.capGuard }))
+    for (const [index, player] of survivors.entries()) {
+        // Use the destination's heading to continue forward from the end of its trail.
+        const { x, y, dir, capGuard } = positions[(index + 1) % positions.length]
+        Object.assign(player, { x, y, dir })
+        player.powerup.capGuard = capGuard
+        if (player.bot) player.botSteering.nextDecision = tFrame
+    }
+    ctxDO.clearRect(0, 0, w, h)
+}
+
+function drawShuffleCountdown(remaining) {
+    ctxUI.clearRect(0, 0, w, h)
+    ctxUI.save()
+    ctxUI.fillStyle = "rgba(0, 0, 0, 0.65)"
+    ctxUI.fillRect(0, 0, h, h)
+    ctxUI.fillStyle = "#111111"
+    ctxUI.fillRect(h, 0, w - h, h)
+    ctxUI.strokeStyle = yellow
+    ctxUI.lineWidth = borderWidth
+    ctxUI.strokeRect(borderWidth / 2, borderWidth / 2, h - borderWidth, h - borderWidth)
+
+    const center = (h + w) / 2
+    const sidebarWidth = (w - h) * 0.8
+    ctxUI.textAlign = "center"
+    ctxUI.textBaseline = "middle"
+    ctxUI.font = `bold ${h100th * 3.6}px 'Sarabun', sans-serif`
+    ctxUI.fillStyle = "#ffffff"
+    ctxUI.fillText("Position shuffle", center, h * 0.34, sidebarWidth)
+    ctxUI.fillStyle = yellow
+    ctxUI.font = `bold ${h100th * 16}px 'Sarabun', sans-serif`
+    ctxUI.fillText(Math.ceil(remaining / 1000), center, h * 0.48)
+    ctxUI.fillStyle = "#424242"
+    ctxUI.fillRect(center - sidebarWidth / 2, h * 0.6, sidebarWidth, h100th)
+    ctxUI.fillStyle = yellow
+    ctxUI.fillRect(center - sidebarWidth / 2, h * 0.6, sidebarWidth * remaining / shuffleDuration, h100th)
+    ctxUI.fillStyle = "#ffffff"
+    ctxUI.font = `${h100th * 2.9}px 'Sarabun', sans-serif`
+    ctxUI.fillText("Find your color", center, h * 0.67, sidebarWidth)
+
+    drawShufflePlayers()
+    ctxUI.restore()
+}
+
+function drawShufflePlayers() {
+    const survivors = Object.entries(players).filter(([, player]) => player.ready && player.alive)
+    const radius = h100th * 1.35
+    const labelHeight = h100th * 4
+    const inset = borderWidth * 1.5
+    const occupied = survivors.map(([, { x, y }]) => ({ x: x - radius, y: y - radius, w: radius * 2, h: radius * 2 }))
+
+    ctxUI.font = `bold ${h100th * 2.7}px 'Sarabun', sans-serif`
+    for (const [name, player] of survivors) {
+        const text = playerDisplayName(name)
+        const width = ctxUI.measureText(text).width + labelHeight
+        const x = Math.min(h - inset - width, Math.max(inset, player.x - width / 2))
+        const top = player.y - radius * 2
+        const bottom = player.y + radius * 2
+        let y = Math.min(h - inset - labelHeight, Math.max(inset, top - labelHeight))
+
+        // Place each name close to its marker, away from the other names and markers.
+        const candidates = []
+        for (let row = 0; row < Math.ceil(h / labelHeight); row++) {
+            candidates.push(top - (row + 1) * labelHeight, bottom + row * labelHeight)
+        }
+        for (const candidate of candidates) {
+            if (candidate < inset || candidate + labelHeight > h - inset) continue
+            if (occupied.some((box) =>
+                x < box.x + box.w && x + width > box.x &&
+                candidate < box.y + box.h && candidate + labelHeight > box.y
+            )) continue
+            y = candidate
+            break
+        }
+        occupied.push({ x, y, w: width, h: labelHeight })
+
+        ctxUI.strokeStyle = player.color
+        ctxUI.lineWidth = radius * 0.13
+        ctxUI.beginPath()
+        ctxUI.moveTo(x + width / 2, y + labelHeight / 2)
+        ctxUI.lineTo(player.x, player.y)
+        ctxUI.stroke()
+        ctxUI.fillStyle = "#111111"
+        ctxUI.fillRect(x, y, width, labelHeight)
+        ctxUI.strokeRect(x, y, width, labelHeight)
+        ctxUI.fillStyle = player.color
+        ctxUI.fillRect(x + labelHeight * 0.22, y + labelHeight * 0.39, labelHeight * 0.22, labelHeight * 0.22)
+        ctxUI.fillStyle = "#ffffff"
+        ctxUI.textAlign = "left"
+        ctxUI.fillText(text, x + labelHeight * 0.62, y + labelHeight / 2)
+    }
+
+    for (const [, { x, y, dir, color }] of survivors) {
+        ctxUI.save()
+        ctxUI.translate(x, y)
+        ctxUI.rotate(dir)
+        ctxUI.beginPath()
+        ctxUI.arc(0, 0, radius, 0, Math.PI * 2)
+        ctxUI.moveTo(radius, -radius * 0.65)
+        ctxUI.lineTo(radius * 2, 0)
+        ctxUI.lineTo(radius, radius * 0.65)
+        ctxUI.closePath()
+        ctxUI.strokeStyle = "#ffffff"
+        ctxUI.lineWidth = radius * 0.18
+        ctxUI.stroke()
+        ctxUI.fillStyle = color
+        ctxUI.fill()
+        ctxUI.restore()
+    }
+}
+
 // executes powerups
 function doPowerups(puPlayer, index) {
     let gTimeout = 8000
@@ -702,27 +846,27 @@ function doPowerups(puPlayer, index) {
     }
     if (powName == "g_slow") {
         players[puPlayer].powerup.speed *= 0.5
-        players[puPlayer].powerup.toClear.push(setTimeout(() => (players[puPlayer].powerup.speed *= 2), gTimeout))
+        schedulePowerup(() => (players[puPlayer].powerup.speed *= 2), gTimeout)
     }
     if (powName == "g_fast") {
         players[puPlayer].powerup.speed *= 2
-        players[puPlayer].powerup.toClear.push(setTimeout(() => (players[puPlayer].powerup.speed *= 0.5), gTimeout))
+        schedulePowerup(() => (players[puPlayer].powerup.speed *= 0.5), gTimeout)
     }
     if (powName == "g_thin") {
         players[puPlayer].powerup.size *= 0.5
-        players[puPlayer].powerup.toClear.push(setTimeout(() => (players[puPlayer].powerup.size *= 2), gTimeout))
+        schedulePowerup(() => (players[puPlayer].powerup.size *= 2), gTimeout)
     }
     if (powName == "g_robot") {
         players[puPlayer].powerup.robot++
-        players[puPlayer].powerup.toClear.push(setTimeout(() => players[puPlayer].powerup.robot--, gRobotTimeout))
+        schedulePowerup(() => players[puPlayer].powerup.robot--, gRobotTimeout)
     }
     if (powName == "g_side") {
         players[puPlayer].powerup.side++
-        players[puPlayer].powerup.toClear.push(setTimeout(() => players[puPlayer].powerup.side--, gTimeout))
+        schedulePowerup(() => players[puPlayer].powerup.side--, gTimeout)
     }
     if (powName == "g_invisible") {
         players[puPlayer].powerup.invisible++
-        players[puPlayer].powerup.toClear.push(setTimeout(() => players[puPlayer].powerup.invisible--, gTimeout))
+        schedulePowerup(() => players[puPlayer].powerup.invisible--, gTimeout)
     }
     if (powName == "g_antidote") {
         players[puPlayer].powerup.antidote = true
@@ -731,7 +875,7 @@ function doPowerups(puPlayer, index) {
         for (const otherPlayers in players) {
             if (otherPlayers != puPlayer) {
                 players[otherPlayers].powerup.speed *= 0.5
-                players[otherPlayers].powerup.toClear.push(setTimeout(() => (players[otherPlayers].powerup.speed *= 2), rTimeout))
+                schedulePowerup(() => (players[otherPlayers].powerup.speed *= 2), rTimeout)
             }
         }
     }
@@ -739,7 +883,7 @@ function doPowerups(puPlayer, index) {
         for (const otherPlayers in players) {
             if (otherPlayers != puPlayer) {
                 players[otherPlayers].powerup.speed *= 2
-                players[otherPlayers].powerup.toClear.push(setTimeout(() => (players[otherPlayers].powerup.speed *= 0.5), rTimeout))
+                schedulePowerup(() => (players[otherPlayers].powerup.speed *= 0.5), rTimeout)
             }
         }
     }
@@ -747,7 +891,7 @@ function doPowerups(puPlayer, index) {
         for (const otherPlayers in players) {
             if (otherPlayers != puPlayer) {
                 players[otherPlayers].powerup.size *= 2
-                players[otherPlayers].powerup.toClear.push(setTimeout(() => (players[otherPlayers].powerup.size *= 0.5), rTimeout))
+                schedulePowerup(() => (players[otherPlayers].powerup.size *= 0.5), rTimeout)
             }
         }
     }
@@ -755,7 +899,7 @@ function doPowerups(puPlayer, index) {
         for (const otherPlayers in players) {
             if (otherPlayers != puPlayer) {
                 players[otherPlayers].powerup.robot++
-                players[otherPlayers].powerup.toClear.push(setTimeout(() => players[otherPlayers].powerup.robot--, rRobotTimeout))
+                schedulePowerup(() => players[otherPlayers].powerup.robot--, rRobotTimeout)
             }
         }
     }
@@ -763,7 +907,7 @@ function doPowerups(puPlayer, index) {
         for (const otherPlayers in players) {
             if (otherPlayers != puPlayer) {
                 players[otherPlayers].powerup.reverse++
-                players[otherPlayers].powerup.toClear.push(setTimeout(() => players[otherPlayers].powerup.reverse--, rTimeout))
+                schedulePowerup(() => players[otherPlayers].powerup.reverse--, rTimeout)
             }
         }
     }
@@ -775,13 +919,16 @@ function doPowerups(puPlayer, index) {
         ctxTH.clearRect(0, 0, h, h)
     }
     if (powName == "b_more") {
-        achtung.pendingSpawns.push(setTimeout(powerupSpawner, 100))
-        achtung.pendingSpawns.push(setTimeout(powerupSpawner, 200))
-        achtung.pendingSpawns.push(setTimeout(powerupSpawner, 300))
+        schedulePowerup(powerupSpawner, 100)
+        schedulePowerup(powerupSpawner, 200)
+        schedulePowerup(powerupSpawner, 300)
+    }
+    if (powName == "b_shuffle") {
+        startPositionShuffle()
     }
     if (powName == "b_sides") {
         achtung.sides++
-        achtung.clearSides.push(setTimeout(() => achtung.sides--, gTimeout))
+        schedulePowerup(() => achtung.sides--, gTimeout)
     }
 }
 
@@ -791,14 +938,14 @@ function attackWithLadybug(attacker) {
         if (Math.random() >= 0.7) continue
 
         const delay = 2000 + Math.random() * 6000
-        target.powerup.toClear.push(setTimeout(() => {
+        schedulePowerup(() => {
             if (!target.alive) return
             if (target.powerup.antidote) {
                 target.powerup.antidote = false
                 return
             }
             givePoints(target)
-        }, delay))
+        }, delay)
     }
 }
 
