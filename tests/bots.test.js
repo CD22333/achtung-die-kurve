@@ -62,7 +62,8 @@ test("a bot steers around a trail in its projected path", () => {
 
 test("a CHONKY bot can drive straight through a trail", () => {
     const { player, step } = loadBot((x) => x === 178, {
-        powerup: { chonky: 1, size: 4, speed: 0.25 },
+        x: 120,
+        powerup: { chonky: 1, size: 4 },
     })
     step(1)
     assert.equal(player.botSteering.turn, 0)

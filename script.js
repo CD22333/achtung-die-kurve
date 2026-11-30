@@ -636,7 +636,6 @@ function applyChonkyStacks(powerup, stacks) {
     const ratio = chonkyMultiplier(stacks) / chonkyMultiplier(powerup.chonky)
     powerup.chonky = stacks
     powerup.size *= ratio
-    powerup.speed /= ratio
 }
 
 function chonkyRadius(player) {

@@ -17,8 +17,8 @@ a 60% chance of staying put. Find your name and color on the board. Your
 marker's arrow shows which way you'll go when the countdown ends.
 
 The **CHONKY** icon shows a squashed golden hamster. One pickup makes
-you 4× as wide and slows you to a quarter of your speed. Each extra CHONKY your
-aura absorbs makes you wider and slower and expands the clearing radius.
+you 4× as wide. Each extra CHONKY your aura absorbs makes you wider and
+expands the clearing radius. Movement speed follows your other effects.
 Each stack lasts five seconds. The aura erases trails, other pickups, and
 opponents inside it.
 

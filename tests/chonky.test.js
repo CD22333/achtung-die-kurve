@@ -116,11 +116,11 @@ test("an opponent that moves into a CHONKY aura is erased before reaching the ow
     assert.equal(run("players.pinkney.score"), 1)
 })
 
-test("CHONKY reverts its size and speed changes after five seconds while preserving other effects", () => {
+test("CHONKY wears off after five seconds and preserves a separate speed boost", () => {
     const { run, advance } = loadGame()
     run('collect("fred", "g_fast"); collect("fred", "g_chonky")')
     assert.equal(run("players.fred.powerup.size"), 4)
-    assert.equal(run("players.fred.powerup.speed"), 0.5)
+    assert.equal(run("players.fred.powerup.speed"), 2)
     advance(4999)
     assert.equal(run("players.fred.powerup.chonky"), 1)
     advance(1)
@@ -145,7 +145,8 @@ test("CHONKY absorbs another pickup, expands its aura, and expires one stack at 
     assert.equal(run("achtung.powerupsOnScreen.length"), 0)
     assert.equal(run("players.fred.powerup.chonky"), 2)
     assert.equal(run("players.fred.powerup.size"), 7)
-    assert.equal(run("players.fred.powerup.speed"), 1 / 7)
+    assert.equal(run("players.fred.powerup.speed"), 1)
+    assert.equal(run("players.fred.x"), run("200 + moveSpeed"))
     assert.ok(run("chonkyRadius(players.fred)") > firstRadius)
     assert.equal(run("players.greenlee.erased"), true)
     assert.equal(trail.has("231,200"), false)
@@ -156,7 +157,7 @@ test("CHONKY absorbs another pickup, expands its aura, and expires one stack at 
     assert.equal(run("players.fred.powerup.chonky"), 1)
     assert.equal(run("chonkyRadius(players.fred)"), firstRadius)
     assert.equal(run("players.fred.powerup.size"), 4)
-    assert.equal(run("players.fred.powerup.speed"), 0.25)
+    assert.equal(run("players.fred.powerup.speed"), 1)
     advance(1500)
     assert.equal(run("players.fred.powerup.chonky"), 0)
     assert.equal(run("players.fred.powerup.size"), 1)
