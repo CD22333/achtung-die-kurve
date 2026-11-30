@@ -143,7 +143,6 @@ function init() {
         players[player].powerup.speed = 1
         players[player].powerup.invisible = 0
         players[player].powerup.side = 0
-        players[player].powerup.antidote = false
         players[player].powerup.chonky = 0
         players[player].powerup.powerupArray = []
         players[player].powerup.capGuard = null // tracks a leftover robot trail bulge until safely cleared
@@ -601,13 +600,6 @@ function drawPlayerHead(player) {
         ctxDO.fillRect(-radius, -radius, radius * 2, radius * 2)
         ctxDO.restore()
     }
-    if (player.alive && powerup.antidote) {
-        ctxDO.beginPath()
-        ctxDO.arc(x, y, radius * 1.8, 0, Math.PI * 2)
-        ctxDO.strokeStyle = green
-        ctxDO.lineWidth = playerSize * 0.15
-        ctxDO.stroke()
-    }
     if (player.alive && powerup.chonky > 1) {
         ctxDO.save()
         ctxDO.font = `bold ${playerSize * 1.8}px 'Sarabun', sans-serif`
@@ -974,9 +966,6 @@ function doPowerups(puPlayer, index) {
         players[puPlayer].powerup.invisible++
         schedulePowerup(() => players[puPlayer].powerup.invisible--, gTimeout)
     }
-    if (powName == "g_antidote") {
-        players[puPlayer].powerup.antidote = true
-    }
     if (powName == "g_chonky") {
         addChonkyStack(players[puPlayer].powerup)
     }
@@ -1022,7 +1011,6 @@ function doPowerups(puPlayer, index) {
     }
     if (powName == "r_bug") {
         attackWithLadybug(puPlayer)
-        for (let i = 0; i < 3; i++) placePowerup("g_antidote")
     }
     if (powName == "b_clear") {
         ctxTH.clearRect(0, 0, h, h)
@@ -1048,12 +1036,7 @@ function attackWithLadybug(attacker) {
 
         const delay = 2000 + Math.random() * 6000
         schedulePowerup(() => {
-            if (!target.alive) return
-            if (target.powerup.antidote) {
-                target.powerup.antidote = false
-                return
-            }
-            givePoints(target)
+            if (target.alive) givePoints(target)
         }, delay)
     }
 }
@@ -1148,7 +1131,7 @@ function powerupSpawner() {
 }
 
 function placePowerup(pow) {
-    const [xPos, yPos] = pow === "r_bug" || pow === "g_antidote"
+    const [xPos, yPos] = pow === "r_bug"
         ? findDenseSpawnSpot()
         : [calcRandomInt(h), calcRandomInt(h)]
     achtung.powerupsOnScreen.push({ pow, xPos, yPos })

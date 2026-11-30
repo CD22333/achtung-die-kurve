@@ -289,14 +289,13 @@ function botTactics(player, motion, horizon, scanRadius, hasTrail) {
 
 const botPickupValues = {
     r_bug: 1000, r_reverse: 14, r_fast: 12, r_thick: 12, r_robot: 10, r_slow: 9,
-    g_chonky: 30, g_antidote: 14, g_invisible: 10, g_thin: 8, g_slow: 7, g_side: 7,
+    g_chonky: 30, g_invisible: 10, g_thin: 8, g_slow: 7, g_side: 7,
     g_robot: 6, g_fast: 5, o_random: 5, b_clear: 4, b_more: 3, b_sides: 3, b_shuffle: 6,
 }
 
 function botPickupTargets(player, maxDistance) {
     return achtung.powerupsOnScreen
         .filter(({ pow }) => !player.powerup.chonky || pow === "g_chonky")
-        .filter(({ pow }) => pow !== "g_antidote" || !player.powerup.antidote)
         .map(({ pow, xPos, yPos }) => ({
             xPos, yPos, worth: botPickupValues[pow] ?? 0,
             distance: Math.hypot(xPos - player.x, yPos - player.y),

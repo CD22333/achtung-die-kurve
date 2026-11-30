@@ -54,47 +54,26 @@ function loadGame() {
     }
 }
 
-test("an antidote blocks only one lethal hit for its collector", () => {
+test("a ladybug hit eliminates its target after a delay", () => {
     const { run, collect, landAttacks } = loadGame()
-    collect("greenlee", "g_antidote")
     collect("fred", "r_bug")
-    assert.ok(run("players.greenlee.powerup.antidote"))
-    landAttacks()
-    assert.ok(run("players.greenlee.alive"))
-    assert.equal(run("players.greenlee.powerup.antidote"), false)
-    assert.equal(run("players.pinkney.alive"), false)
-
-    collect("fred", "r_bug")
+    assert.ok(run("players.greenlee.alive && players.pinkney.alive"))
     landAttacks()
     assert.equal(run("players.greenlee.alive"), false)
+    assert.equal(run("players.pinkney.alive"), false)
+    assert.ok(run("players.fred.alive"))
 })
 
-test("a ladybug miss leaves the antidote intact until the next round", () => {
+test("opponents survive a ladybug miss", () => {
     const { run, collect, landAttacks } = loadGame()
-    collect("greenlee", "g_antidote")
     run("Math.random = () => 0.8")
     collect("fred", "r_bug")
     landAttacks()
-    assert.ok(run("players.greenlee.alive"))
-    assert.ok(run("players.greenlee.powerup.antidote"))
-
-    run("init()")
-    assert.equal(run("players.greenlee.powerup.antidote"), false)
+    assert.ok(run("players.greenlee.alive && players.pinkney.alive"))
 })
 
-test("an antidote also blocks a ladybug attack already on its way", () => {
-    const { run, collect, landAttacks } = loadGame()
-    collect("fred", "r_bug")
-    collect("greenlee", "g_antidote")
-    landAttacks()
-    assert.ok(run("players.greenlee.alive"))
-    assert.equal(run("players.greenlee.powerup.antidote"), false)
-    assert.equal(run("players.pinkney.alive"), false)
-})
-
-test("each collected ladybug immediately spawns three separate antidotes", () => {
+test("collecting a ladybug consumes only that pickup", () => {
     const { run } = loadGame()
-    assert.equal(run('achtung.powerups.includes("g_antidote")'), false)
     run(`
         achtung.gameEnded = false
         powerupProb = 0
@@ -123,20 +102,13 @@ test("each collected ladybug immediately spawns three separate antidotes", () =>
     assert.equal(run('achtung.powerupsOnScreen.map((p) => p.pow).join(",")'), "r_bug,r_bug")
 
     run("Math.random = () => 0; steerIntoLadybug()")
-    assert.equal(run('achtung.powerupsOnScreen.map((p) => p.pow).join(",")'), "r_bug,g_antidote,g_antidote,g_antidote")
-    assert.equal(run("achtung.powerupsOnScreen[1].xPos"), run("borderWidth + iconSize"))
-    assert.equal(run("achtung.powerupsOnScreen[1].yPos"), run("borderWidth + iconSize"))
+    assert.equal(run('achtung.powerupsOnScreen.map((p) => p.pow).join(",")'), "r_bug")
 
     run("Math.random = () => 0.25; steerIntoLadybug()")
-    assert.equal(run("achtung.powerupsOnScreen.length"), 6)
-    assert.ok(run('achtung.powerupsOnScreen.every((p) => p.pow === "g_antidote")'))
-    assert.ok(run(`
-        achtung.powerupsOnScreen.every((p, i, pickups) =>
-            pickups.slice(i + 1).every((other) => Math.hypot(p.xPos - other.xPos, p.yPos - other.yPos) >= 2 * iconSize))
-    `))
+    assert.equal(run("achtung.powerupsOnScreen.length"), 0)
 })
 
-test("a board filled with 93 antidotes has a distinct hitbox for every pickup", () => {
+test("93 pickup indices map to distinct hitbox colors", () => {
     const { run } = loadGame()
     for (let index = 0; index < 93; index++) {
         const pixel = run(`[...powerupHitboxColor(${index}), 255]`)

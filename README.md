@@ -22,13 +22,8 @@ expands the clearing radius. Movement speed follows your other effects.
 Each stack lasts five seconds. The aura erases trails, other pickups, and
 opponents inside it.
 
-Ladybugs can appear in the usual Arcade powerup rotation. Each collected
-ladybug immediately spawns three antidotes. Look for
-the green pickups with a slash over the ladybug. Like the ladybug, the antidotes are
-more likely to appear near walls and trails. Collect one to block a ladybug hit that
-would otherwise kill you, including a hit already on its way. A miss leaves
-your protection intact. The green ring around your curve's head disappears
-when the antidote is used. Unused protection expires at the end of the round.
-Walls and trails are still dangerous.
+Ladybugs are more likely to appear near walls and trails in Arcade mode.
+Collecting one gives each surviving opponent a 70% chance of being eliminated
+after a delay of two to eight seconds.
 
 Licence: MIT
