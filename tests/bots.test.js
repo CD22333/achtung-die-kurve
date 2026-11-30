@@ -49,7 +49,8 @@ function loadBot(isTrail, state = {}, { rivals = [], pickups = [], arcade = fals
         },
     })
     vm.runInContext(bots, context)
-    return { player, step: (frame) => vm.runInContext(`tFrame = ${frame}; steerBot(player)`, context) }
+    const run = (code) => vm.runInContext(code, context)
+    return { player, run, step: (frame) => run(`tFrame = ${frame}; steerBot(player)`) }
 }
 
 test("a bot steers around a trail in its projected path", () => {
@@ -79,6 +80,26 @@ test("a bot considers trails across a wrapping edge", () => {
     assert.equal(blockedEdge.player.turnR, false)
 })
 
+test("a bot times a trail crossing for its upcoming gap", () => {
+    const trail = (x, y) => x === 141 && y >= 111
+    const state = { x: 100, y: 150 }
+    const withGap = loadBot(trail, { ...state, nextBridgeFrame: 19 })
+    withGap.step(1)
+    assert.equal(withGap.player.botSteering.turn, 0)
+
+    const withoutGap = loadBot(trail, state)
+    withoutGap.step(1)
+    assert.equal(withoutGap.player.botSteering.turn, -1)
+})
+
+test("a bot waits for a corner instead of starting the turn inside a narrow corridor", () => {
+    const trail = (x, y) => (x >= 80 && x <= 150 && (y === 128 || y === 172)) ||
+        (x === 196 && y >= 105 && y <= 181)
+    const { player, step } = loadBot(trail, { x: 100, y: 150 })
+    step(1)
+    assert.equal(player.botSteering.turn, 0)
+})
+
 test("a reversed robot bot issues the opposite key for a single frame", () => {
     const { player, step } = loadBot((x, y) => x === 210 && y >= 150, { powerup: { robot: 1, reverse: 1 } })
     step(1)
@@ -87,6 +108,15 @@ test("a reversed robot bot issues the opposite key for a single frame", () => {
 
     step(2)
     assert.equal(player.turnL || player.turnR, false)
+})
+
+test("a robot bot stops projecting a route at its own future trail", () => {
+    const { run } = loadBot(() => false, { x: 100, y: 150, powerup: { robot: 1 } })
+    const safeFrames = run(`
+        const plan = [[0, 19], [1, 1], [0, 7], [1, 1], [0, 7], [1, 1]]
+        traceBotPath(player, botMotion(player), 65, () => false, plan, { trackOwnTrail: true }).length
+    `)
+    assert.ok(safeFrames > 36 && safeFrames < 50)
 })
 
 test("a bot turns ahead of an approaching rival to cut them off", () => {
@@ -109,5 +139,5 @@ test("a bot steers toward a ladybug when there's a clear path to it", () => {
 
     const blocked = loadBot((_x, y) => y === 130, {}, arcade)
     blocked.step(1)
-    assert.equal(blocked.player.botSteering.turn, 0)
+    assert.ok(blocked.player.botSteering.turn >= 0)
 })

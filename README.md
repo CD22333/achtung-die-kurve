@@ -7,8 +7,9 @@ Revived HTML5 and Javascript version of the Flash game "Achtung, die Kurve!" (be
 Select a player and assign left and right keys to steer that curve, or click
 **Bot** next to a player to let the computer steer it. Mix humans and bots or
 watch a match with only bots. Choose at least two players, then press Space to
-set up the round and again to begin. Bots anticipate turns, try to cut off
-opponents with their trails, and seek out strong pickups in Arcade mode.
+set up the round and again to begin. Bots plan turns ahead, time crossings
+during their trail gaps, and try to cut off opponents while keeping escape
+routes open. They seek out strong pickups in Arcade mode.
 
 The blue Shuffle pickup moves surviving players to each other's positions and
 freezes play for two seconds. Find your name and color on the board. Your
