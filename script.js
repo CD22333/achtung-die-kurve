@@ -812,7 +812,7 @@ function armPowerupTimer(timer, now) {
     }, timer.remaining)
 }
 
-function startPositionShuffle() {
+function startPositionShuffle(collector) {
     if (achtung.shuffleUntil !== null) return
 
     const now = performance.now()
@@ -822,16 +822,21 @@ function startPositionShuffle() {
         timer.remaining = Math.max(0, timer.dueAt - now)
     }
 
-    const survivors = shuffleOrder.map((name) => players[name]).filter((player) => player.ready && player.alive)
-    const positions = survivors.map(({ x, y, dir, powerup }) => ({ x, y, dir, capGuard: powerup.capGuard }))
-    for (const [index, player] of survivors.entries()) {
+    ctxDO.clearRect(0, 0, w, h)
+    const includeCollector = !collector || Math.random() < 0.4
+    const pool = shuffleOrder.map((name) => players[name]).filter((player) =>
+        player.ready && player.alive && (includeCollector || player !== collector)
+    )
+    if (pool.length < 2) return
+
+    const positions = pool.map(({ x, y, dir, powerup }) => ({ x, y, dir, capGuard: powerup.capGuard }))
+    for (const [index, player] of pool.entries()) {
         // Use the destination's heading to continue forward from the end of its trail.
         const { x, y, dir, capGuard } = positions[(index + 1) % positions.length]
         Object.assign(player, { x, y, dir })
         player.powerup.capGuard = capGuard
         if (player.bot) player.botSteering.nextDecision = tFrame
     }
-    ctxDO.clearRect(0, 0, w, h)
 }
 
 function drawShuffleCountdown(remaining) {
@@ -1029,7 +1034,7 @@ function doPowerups(puPlayer, index) {
         schedulePowerup(powerupSpawner, 300)
     }
     if (powName == "b_shuffle") {
-        startPositionShuffle()
+        startPositionShuffle(players[puPlayer])
     }
     if (powName == "b_sides") {
         achtung.sides++

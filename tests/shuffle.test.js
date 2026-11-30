@@ -70,6 +70,7 @@ function loadGame() {
 test("collecting a Shuffle rotates the living players and shows each destination for two seconds", () => {
     const { run, draw, text, markers, advance } = loadGame()
     run(`
+        Math.random = () => 0.39
         achtung.powerupsOnScreen = [{ pow: "b_shuffle", xPos: 200 + moveSpeed + hitboxSize, yPos: 200 }]
         ctxPH.getImageData = () => ({ data: [...powerupHitboxColor(0), 255] })
     `)
@@ -100,6 +101,34 @@ test("collecting a Shuffle rotates the living players and shows each destination
     assert.equal(run("tFrame"), 2)
     assert.equal(run("players.fred.y"), run("300 + moveSpeed"))
     assert.ok(!text.includes("Position shuffle"))
+})
+
+test("the collector stays put on a roll of 0.4 while the other survivors swap", () => {
+    const { run, draw, markers } = loadGame()
+    run(`
+        Math.random = () => 0.4
+        achtung.powerupsOnScreen = [{ pow: "b_shuffle", xPos: 200 + moveSpeed + hitboxSize, yPos: 200 }]
+        ctxPH.getImageData = () => ({ data: [...powerupHitboxColor(0), 255] })
+    `)
+    draw()
+
+    assert.equal(run("players.fred.x"), run("200 + moveSpeed"))
+    assert.equal(run("players.fred.dir"), 0)
+    assert.equal(run("players.greenlee.x"), 600)
+    assert.equal(run("players.pinkney.x"), 400)
+    assert.deepEqual(markers, [[run("200 + moveSpeed"), 200], [600, 300], [400, 400]])
+})
+
+test("a duel still counts down if the collector sits out and no positions can swap", () => {
+    const { run, draw, text } = loadGame()
+    run(`
+        players.pinkney.alive = false
+        startPositionShuffle(players.fred)
+    `)
+    draw()
+    assert.equal(run("players.fred.x"), 200)
+    assert.equal(run("players.greenlee.x"), 400)
+    assert.ok(text.includes("2"))
 })
 
 test("all six destination labels stay on the arena and separate in a crowded corner", () => {

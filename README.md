@@ -11,8 +11,9 @@ set up the round and again to begin. Bots plan turns ahead, time crossings
 during their trail gaps, and try to cut off opponents while keeping escape
 routes open. They seek out strong pickups in Arcade mode.
 
-The blue Shuffle pickup moves surviving players to each other's positions and
-freezes play for two seconds. Find your name and color on the board. Your
+The blue Shuffle pickup rotates surviving players' positions and freezes play
+for two seconds. The collector has a 40% chance of joining the rotation and
+a 60% chance of staying put. Find your name and color on the board. Your
 marker's arrow shows which way you'll go when the countdown ends.
 
 The **CHONKY** icon shows a squashed golden hamster. One pickup makes
